@@ -1,0 +1,202 @@
+// Database schema foundation. Owned by AGENT_DATABASE (see docs/DATABASE_SCHEMA.md).
+// Hidden test data lives ONLY in TestCase rows with isPublic = false and must never be selected into
+// any participant-facing response.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  PARTICIPANT
+  ADMIN
+}
+
+enum EventStatus {
+  SCHEDULED
+  LIVE
+  PAUSED
+  ENDED
+}
+
+enum Difficulty {
+  EASY
+  MEDIUM
+  HARD
+}
+
+enum SubmissionStatus {
+  QUEUED
+  JUDGING
+  JUDGED
+  FAILED
+}
+
+enum TestStatus {
+  PASSED
+  FAILED
+  ERROR
+  TIMEOUT
+}
+
+model Participant {
+  id             String   @id @default(cuid())
+  registrationId String   @unique
+  displayName    String
+  teamName       String?
+  role           Role     @default(PARTICIPANT)
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+
+  submissions Submission[]
+  aiRequests  AIRequestLog[]
+  scores      ChallengeScore[]
+  workspaces  WorkspaceSnapshot[]
+
+  @@index([teamName])
+}
+
+model EventSession {
+  id                     String      @id @default(cuid())
+  name                   String
+  status                 EventStatus @default(SCHEDULED)
+  startsAt               DateTime
+  endsAt                 DateTime
+  aiBudgetPerParticipant Int         @default(30)
+  createdAt              DateTime    @default(now())
+
+  challenges Challenge[]
+}
+
+model Challenge {
+  id           String     @id @default(cuid())
+  eventId      String
+  slug         String
+  title        String
+  summary      String
+  description  String
+  difficulty   Difficulty
+  maxScore     Int
+  runtimeLang  String
+  runtimeLabel String
+  entryFile    String
+  canCreate    Boolean    @default(false)
+  canDelete    Boolean    @default(false)
+  canRename    Boolean    @default(false)
+  /// Bumped when starter files change so stale local workspaces can be detected.
+  version      Int        @default(1)
+  isPublished  Boolean    @default(false)
+
+  event       EventSession     @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  files       ChallengeFile[]
+  testCases   TestCase[]
+  submissions Submission[]
+  scores      ChallengeScore[]
+
+  @@unique([eventId, slug])
+  @@index([eventId, isPublished])
+}
+
+model ChallengeFile {
+  id          String    @id @default(cuid())
+  challengeId String
+  path        String
+  language    String
+  content     String
+  editable    Boolean   @default(true)
+  challenge   Challenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+
+  @@unique([challengeId, path])
+}
+
+model TestCase {
+  id             String    @id @default(cuid())
+  challengeId    String
+  name           String
+  input          String
+  expectedOutput String
+  /// false = hidden. Hidden rows must never be returned by participant-facing queries.
+  isPublic       Boolean   @default(false)
+  weight         Int       @default(1)
+  position       Int       @default(0)
+  challenge      Challenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+
+  @@index([challengeId, isPublic])
+}
+
+model Submission {
+  id            String           @id @default(cuid())
+  participantId String
+  challengeId   String
+  status        SubmissionStatus @default(QUEUED)
+  score         Int?
+  passedTests   Int              @default(0)
+  totalTests    Int              @default(0)
+  /// Source files at submission time, stored as JSON [{path, content}].
+  files         Json
+  submittedAt   DateTime         @default(now())
+  judgedAt      DateTime?
+
+  participant Participant        @relation(fields: [participantId], references: [id])
+  challenge   Challenge          @relation(fields: [challengeId], references: [id])
+  results     SubmissionResult[]
+
+  @@index([participantId, challengeId, submittedAt(sort: Desc)])
+  @@index([status, submittedAt])
+}
+
+model SubmissionResult {
+  id           String     @id @default(cuid())
+  submissionId String
+  testCaseId   String
+  status       TestStatus
+  durationMs   Int
+  message      String?
+  submission   Submission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+
+  @@index([submissionId])
+}
+
+/// Best/latest score per participant and challenge. SCORING_RULES.md defines which submission counts.
+model ChallengeScore {
+  participantId String
+  challengeId   String
+  score         Int
+  attempts      Int      @default(0)
+  scoredAt      DateTime @default(now())
+
+  participant Participant @relation(fields: [participantId], references: [id])
+  challenge   Challenge   @relation(fields: [challengeId], references: [id])
+
+  @@id([participantId, challengeId])
+  @@index([challengeId, score(sort: Desc)])
+}
+
+model AIRequestLog {
+  id            String   @id @default(cuid())
+  participantId String
+  challengeId   String
+  promptChars   Int
+  succeeded     Boolean
+  createdAt     DateTime @default(now())
+
+  participant Participant @relation(fields: [participantId], references: [id])
+
+  @@index([participantId, createdAt])
+}
+
+/// Optional server-side copy of editor workspaces (the browser keeps the primary copy for now).
+model WorkspaceSnapshot {
+  participantId String
+  challengeId   String
+  data          Json
+  updatedAt     DateTime @updatedAt
+
+  participant Participant @relation(fields: [participantId], references: [id])
+
+  @@id([participantId, challengeId])
+}

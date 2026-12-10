@@ -1,0 +1,52 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  /* RGB triplets so Tailwind opacity modifiers work. */
+  --bg: 17 20 26;        /* graphite */
+  --panel: 23 27 35;
+  --raised: 32 37 47;
+  --line: 45 52 65;
+  --ink: 218 223 232;
+  --dim: 140 150 166;
+  --faint: 92 101 117;
+  --accent: 122 162 247; /* signal blue */
+  --ok: 95 191 138;
+  --warn: 224 175 104;
+  --bad: 232 108 114;
+  color-scheme: dark;
+}
+
+html, body, #root { height: 100%; }
+body {
+  @apply bg-bg text-ink font-sans antialiased;
+  margin: 0;
+  overflow: hidden;
+}
+
+*:focus-visible { outline: 2px solid rgb(var(--accent)); outline-offset: 1px; }
+::selection { background: rgb(var(--accent) / 0.3); }
+
+* { scrollbar-width: thin; scrollbar-color: rgb(var(--line)) transparent; }
+
+@layer components {
+  .btn {
+    @apply inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-line bg-raised px-2.5 py-1 text-sm text-ink
+      hover:border-faint disabled:cursor-not-allowed disabled:opacity-45;
+  }
+  .btn-primary { @apply border-accent/60 bg-accent/15 text-accent hover:bg-accent/25; }
+  .btn-danger { @apply border-bad/50 bg-bad/10 text-bad hover:bg-bad/20; }
+  .btn-ghost { @apply border-transparent bg-transparent text-dim hover:bg-raised hover:text-ink; }
+  .input {
+    @apply w-full rounded border border-line bg-bg px-2.5 py-1.5 text-sm text-ink placeholder:text-faint
+      focus:border-accent focus:outline-none;
+  }
+  .panel-title { @apply flex h-8 shrink-0 items-center gap-2 border-b border-line px-3 text-xs font-semibold text-dim; }
+  .chip { @apply inline-flex items-center rounded-sm border border-line px-1.5 text-xs text-dim; }
+  .kbd { @apply rounded-sm border border-line bg-bg px-1 font-mono text-xs text-dim; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
