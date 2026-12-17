@@ -9,10 +9,20 @@ const schema = z
     LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
     DATABASE_URL: z.string().optional(),
     REDIS_URL: z.string().optional(),
+    GEMINI_API_KEY: z.string().optional(),
+    GEMINI_MODEL: z.string().min(1).default('gemini-3.5-flash-lite'),
+    AI_ENABLED: bool.default('true'),
+    AI_CONCURRENCY: z.coerce.number().int().min(1).max(20).default(8),
+    AI_QUEUE_LIMIT: z.coerce.number().int().min(1).max(150).default(150),
+    AI_TIMEOUT_MS: z.coerce.number().int().min(1000).max(60000).default(30000),
+    AI_OUTPUT_TOKENS: z.coerce.number().int().min(64).max(1000).default(300),
+    AI_INPUT_TOKENS: z.coerce.number().int().min(1000).max(32000).default(12000),
     SESSION_SECRET: z.string().min(16, 'SESSION_SECRET must be at least 16 characters.'),
     SESSION_TTL_HOURS: z.coerce.number().min(0.1).max(72).default(12),
     CORS_ORIGIN: z.string().default('http://localhost:5173'),
     AUTH_DEV_SEED: bool.default('false'),
+    ADMIN_USERNAME: z.string().trim().min(1).max(80).default('admin'),
+    ADMIN_PASSWORD: z.preprocess(value => value === '' ? undefined : value, z.string().min(12).max(256).optional()),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV === 'production') {

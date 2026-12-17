@@ -92,6 +92,7 @@ export function EditorPanel() {
       {phase === 'ready' && status === 'error' && (
         <Overlay>
           <p className="text-bad">{error ?? 'The workspace could not be loaded.'}</p>
+          <button type="button" className="btn mt-3" onClick={() => window.location.reload()}>Retry</button>
         </Overlay>
       )}
       {phase === 'ready' && status === 'ready' && openCount === 0 && (

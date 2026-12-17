@@ -10,6 +10,8 @@ export interface Submission {
   submittedAt: string;
   /** Score awarded by SCORING_RULES; undefined until judged. */
   score?: number;
+  compileOutput?: string;
+  message?: string;
   maxScore: number;
   passedTests: number;
   totalTests: number;

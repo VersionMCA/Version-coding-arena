@@ -4,7 +4,7 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['**/dist/**', '**/node_modules/**', '**/test-results/**', '**/playwright-report/**', 'apps/api/src/generated/**'] },
+  { ignores: ['**/dist/**', '**/node_modules/**', '**/test-results/**', '**/playwright-report/**', 'apps/api/src/generated/**', '.github/modernize/.runtime/**'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
@@ -22,13 +22,13 @@ export default tseslint.config(
     rules: { ...reactHooks.configs.recommended.rules },
   },
   {
-    files: ['apps/api/**/*.ts', 'packages/**/*.ts', 'tests/**/*.{ts,mjs}'],
+    files: ['apps/api/**/*.ts', 'packages/**/*.ts', 'workers/**/*.ts', 'tests/**/*.{ts,mjs}'],
     languageOptions: { globals: globals.node },
   },
   {
     files: ['**/*.test.{ts,tsx}', 'tests/**/*.ts'],
     rules: { '@typescript-eslint/no-non-null-assertion': 'off' },
   },
-  { files: ['apps/api/src/server.ts', 'tests/load/**/*.mjs'], rules: { 'no-console': 'off' } },
+  { files: ['apps/api/src/server.ts', 'workers/judge-worker/src/main.ts', 'tests/load/**/*.mjs'], rules: { 'no-console': 'off' } },
   { files: ['**/*.config.{js,ts}'], languageOptions: { globals: globals.node } },
 );

@@ -8,7 +8,7 @@
     "noEmit": true,
     "types": ["vite/client"],
     "baseUrl": ".",
-    "paths": { "@arena/shared": ["../../packages/shared/src/index.ts"], "@/*": ["src/*"] }
+    "paths": { "@arena/shared": ["../../packages/shared/src/index.ts"], "@arena/shared/admin": ["../../packages/shared/src/admin.ts"], "@/*": ["src/*"] }
   },
   "include": ["src", "vite.config.ts"]
 }

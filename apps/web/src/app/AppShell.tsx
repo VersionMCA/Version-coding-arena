@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { NavLink, Outlet, Link } from 'react-router-dom';
 import { IconLogo } from '../components/icons';
 import { useAuth } from '../features/auth/AuthProvider';
@@ -7,6 +8,7 @@ const linkClass = ({ isActive }: { isActive: boolean }) =>
 
 export function AppShell() {
   const { session, logout } = useAuth();
+  const [error, setError] = useState('');
   return (
     <div className="flex h-full flex-col">
       <header className="flex h-11 shrink-0 items-center gap-4 border-b border-line bg-panel px-4">
@@ -22,9 +24,10 @@ export function AppShell() {
         </nav>
         <div className="ml-auto flex items-center gap-3 text-sm">
           <span className="text-dim">
-            {session?.participant.displayName} <span className="font-mono text-xs text-faint">{session?.participant.registrationId}</span>
+            {session?.participant.displayName} {session?.participant.role === 'participant' && <span className="font-mono text-xs text-faint">{session.participant.registrationId}</span>}
           </span>
-          <button type="button" className="btn btn-ghost" onClick={() => void logout()}>Sign out</button>
+          {error && <span role="alert" className="text-bad">{error}</span>}
+          <button type="button" className="btn btn-ghost" onClick={() => void logout().catch(() => setError('Sign out failed. Try again.'))}>Sign out</button>
         </div>
       </header>
       <main className="min-h-0 flex-1 overflow-auto">

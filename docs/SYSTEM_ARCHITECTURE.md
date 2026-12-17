@@ -26,7 +26,7 @@ Nginx ──► API (Express, modular monolith) ──► PostgreSQL (Prisma)
 | Web SPA | Working on mock services |
 | API: health, auth, validation, errors, rate limit | Working, tested |
 | API: other modules | Contract + `501` router |
-| Prisma schema | Written, **not validated** (engine download blocked in build env) |
+| Prisma schema | Validated and Prisma Client generated locally; migrations and live Postgres integration remain unverified |
 | BullMQ adapter | Written, **not tested** against Redis |
 | ai-worker, judge-worker | Not implemented (README contract only) |
 | Socket.IO | Not implemented (dependency removed; reintroduce with the first feature that needs it) |

@@ -1,9 +1,11 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { IconChevron, IconFile, IconFolder, IconLock, IconPencil, IconPlus, IconTrash } from '../../components/icons';
+import { IconChevron, IconFile, IconFolder, IconLock, IconPencil, IconTrash } from '../../components/icons';
 import { useEditor, useEditorStoreApi } from '../EditorProvider';
 import { buildTree, type TreeNode } from '../paths';
 
-type Draft = { kind: 'create' } | { kind: 'rename'; path: string } | { kind: 'delete'; path: string } | null;
+type Draft = { kind: 'rename'; path: string } | { kind: 'delete'; path: string } | null;
+const FILE_TONE = { cpp: 'text-sky-300', python: 'text-amber-300', javascript: 'text-yellow-300',
+  typescript: 'text-blue-300', json: 'text-violet-300', markdown: 'text-teal-300', plaintext: 'text-dim' };
 
 export function FileExplorer() {
   const storeApi = useEditorStoreApi();
@@ -26,20 +28,20 @@ export function FileExplorer() {
   };
 
   const renderNode = (node: TreeNode, depth: number) => {
-    const pad = { paddingLeft: 8 + depth * 14 };
+    const pad = { paddingLeft: 10 + depth * 12 };
     if (node.kind === 'dir') {
       const isCollapsed = collapsed[node.path];
       return (
         <li key={node.path}>
           <button
             type="button"
-            className="flex w-full items-center gap-1 py-[3px] pr-2 text-left text-dim hover:bg-raised"
+            className="flex w-full items-center gap-1.5 py-1.5 pr-2 text-left text-dim hover:bg-raised hover:text-ink"
             style={pad}
             aria-expanded={!isCollapsed}
             onClick={() => setCollapsed((c) => ({ ...c, [node.path]: !c[node.path] }))}
           >
             <IconChevron width={11} height={11} className={isCollapsed ? '' : 'rotate-90'} />
-            <IconFolder width={13} height={13} />
+            <IconFolder width={14} height={14} className="shrink-0 text-accent/80" />
             <span>{node.name}</span>
           </button>
           {!isCollapsed && <ul>{node.children.map((child) => renderNode(child, depth + 1))}</ul>}
@@ -69,17 +71,17 @@ export function FileExplorer() {
           />
         ) : (
           <div
-            className={`flex items-center pr-1 ${active ? 'bg-accent/15 text-ink' : 'text-dim hover:bg-raised'}`}
+            className={`flex items-center border-l-2 pr-1 ${active ? 'border-accent bg-raised font-medium text-ink' : 'border-transparent text-dim hover:bg-raised hover:text-ink'}`}
             style={pad}
           >
             <button
               type="button"
-              className="flex min-w-0 flex-1 items-center gap-1.5 py-[3px] text-left"
+              className="flex min-w-0 flex-1 items-center gap-2 py-1.5 text-left"
               aria-current={active ? 'true' : undefined}
               title={node.path}
               onClick={() => storeApi.getState().openFile(node.path)}
             >
-              <IconFile width={13} height={13} />
+              <IconFile width={14} height={14} className={`shrink-0 ${entry ? FILE_TONE[entry.language] : 'text-dim'}`} />
               <span className="truncate">{node.name}</span>
               {entry?.readOnly && <IconLock width={11} height={11} className="shrink-0 text-faint" aria-label="read-only" />}
               {dirty[node.path] && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-warn" aria-label="unsaved changes" />}
@@ -135,38 +137,13 @@ export function FileExplorer() {
   };
 
   return (
-    <section aria-label="File explorer" className="flex min-h-0 flex-col text-sm">
-      <div className="panel-title justify-between">
-        <span>Files</span>
-        {permissions.canCreateFiles && (
-          <button
-            type="button"
-            className="btn btn-ghost !px-1.5 !py-0.5"
-            aria-label="New file"
-            title="New file"
-            onClick={() => {
-              setError(null);
-              setDraft({ kind: 'create' });
-            }}
-          >
-            <IconPlus width={12} height={12} />
-          </button>
-        )}
+    <section aria-label="File explorer" className="flex min-h-0 flex-1 flex-col text-sm">
+      <div className="flex h-9 shrink-0 items-center gap-2 border-b border-line px-2.5">
+          <IconFolder className="shrink-0 text-accent" />
+          <h2 className="truncate text-xs font-semibold text-ink">Project files</h2>
+          <span aria-label={`${Object.keys(files).length} files`} className="ml-auto text-xs text-dim">{Object.keys(files).length}</span>
       </div>
       <div className="min-h-0 flex-1 overflow-auto py-1">
-        {draft?.kind === 'create' && (
-          <InlineNameForm
-            style={{ paddingLeft: 8 }}
-            initial=""
-            label="New file path"
-            placeholder="src/helpers.js"
-            onSubmit={(value) => finish(storeApi.getState().createFile(value))}
-            onCancel={() => {
-              setDraft(null);
-              setError(null);
-            }}
-          />
-        )}
         {error && (
           <p role="alert" className="px-3 py-1 text-xs text-bad">
             {error}

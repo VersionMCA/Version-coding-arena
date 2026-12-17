@@ -99,7 +99,7 @@ describe('editorStore', () => {
     expect(b.getState().files['src/cart.js']!.content).toBe('// mine');
     expect(b.getState().openPaths).toEqual(['src/index.js', 'src/cart.js']);
     expect(b.getState().activePath).toBe('src/cart.js');
-    expect(b.getState().notice).toMatch(/Restored/);
+    expect(b.getState().notice).toBeNull();
   });
 
   it('keeps participants isolated by participant id', async () => {
@@ -170,16 +170,16 @@ describe('editorStore', () => {
       expect(store.getState().renameFile('main.cpp', 'y.cpp').ok).toBe(false);
     });
 
-    it('creates, renames (carrying live content) and deletes files', async () => {
+    it('rejects creation even with stale permissions and preserves permitted rename/delete', async () => {
       const { store, live } = setup();
-      await store.getState().load(js);
-      expect(store.getState().createFile('src/new.js')).toEqual({ ok: true });
-      expect(store.getState().activePath).toBe('src/new.js');
-      live.set('src/new.js', 'hello');
-      store.getState().markEdited('src/new.js');
-      expect(store.getState().renameFile('src/new.js', 'src/renamed.js')).toEqual({ ok: true });
+      await store.getState().load({ ...js, permissions: { ...js.permissions, canCreateFiles: true } });
+      expect(store.getState().createFile('src/new.js').ok).toBe(false);
+      store.getState().openFile('src/cart.js');
+      live.set('src/cart.js', 'hello');
+      store.getState().markEdited('src/cart.js');
+      expect(store.getState().renameFile('src/cart.js', 'src/renamed.js')).toEqual({ ok: true });
       const s = store.getState();
-      expect(s.files['src/new.js']).toBeUndefined();
+      expect(s.files['src/cart.js']).toBeUndefined();
       expect(s.files['src/renamed.js']!.content).toBe('hello');
       expect(s.dirty['src/renamed.js']).toBe(true);
       expect(s.activePath).toBe('src/renamed.js');
@@ -225,10 +225,15 @@ describe('editorStore', () => {
       expect(s.revisions['src/cart.js']).toBe(rev + 1);
     });
 
-    it('resetProject drops created files and persists', async () => {
+    it('restores legacy files without losing code; explicit reset drops them and persists', async () => {
       const { store, storage } = setup();
+      await storage.save('p1', { challengeId: js.id, challengeVersion: js.version,
+        files: [...js.files.map(file => ({ path: file.path, content: file.content, language: file.language, readOnly: !file.editable })),
+          { path: 'scratch.js', language: 'javascript', content: 'legacy code', readOnly: false }],
+        openPaths: ['scratch.js'], activePath: 'scratch.js', updatedAt: new Date().toISOString() });
       await store.getState().load(js);
-      store.getState().createFile('scratch.js');
+      expect(store.getState().files['scratch.js']?.content).toBe('legacy code');
+      expect(store.getState().createFile('another.js').ok).toBe(false);
       expect(await store.getState().resetProject()).toEqual({ ok: true });
       expect(store.getState().files['scratch.js']).toBeUndefined();
       expect(Object.keys(store.getState().files)).toHaveLength(6);
@@ -242,7 +247,9 @@ describe('editorStore', () => {
     await store.getState().load(cpp);
     live.set('main.cpp', 'live text');
     store.getState().markEdited('main.cpp');
-    expect(store.getState().collectFiles()).toEqual([{ path: 'main.cpp', content: 'live text' }]);
+    const files = store.getState().collectFiles();
+    expect(files.map((file) => file.path)).toEqual(cpp.files.map((file) => file.path));
+    expect(files.find((file) => file.path === 'main.cpp')?.content).toBe('live text');
     expect(store.getState().dirty['main.cpp']).toBe(true);
   });
 

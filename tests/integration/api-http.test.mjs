@@ -44,8 +44,8 @@ test('login then /me over real HTTP', async () => {
   assert.equal((await me.json()).data.registrationId, 'VAI-1002');
 });
 
-test('unimplemented modules fail loudly, never with fake data', async () => {
+test('unconfigured AI fails honestly without fake data', async () => {
   const login = await (await fetch(`${base}/api/v1/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ registrationId: 'VAI-1001' }) })).json();
-  const res = await fetch(`${base}/api/v1/submissions`, { headers: { authorization: `Bearer ${login.data.token}` } });
-  assert.equal(res.status, 501);
+  const res = await fetch(`${base}/api/v1/ai/usage`, { headers: { authorization: `Bearer ${login.data.token}` } });
+  assert.equal(res.status, 503);
 });

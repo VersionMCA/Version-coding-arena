@@ -10,13 +10,16 @@
     "build:shared": "pnpm --filter @arena/shared build",
     "dev:web": "pnpm build:shared && pnpm --filter @arena/web dev",
     "dev:api": "pnpm build:shared && pnpm --filter @arena/api dev",
-    "build": "pnpm build:shared && pnpm -r --filter '!@arena/shared' build",
+    "demo:open": "pnpm --filter @arena/api demo:open",
+    "build": "pnpm build:shared && pnpm --filter @arena/web build && pnpm --filter @arena/api build && pnpm --filter @arena/judge-worker build",
     "typecheck": "pnpm build:shared && pnpm -r typecheck",
     "lint": "eslint .",
     "test": "pnpm build:shared && pnpm -r --if-present test",
     "test:e2e": "playwright test --config tests/e2e/playwright.config.ts",
     "verify": "pnpm typecheck && pnpm lint && pnpm test && pnpm build",
-    "test:integration": "pnpm build && node --test tests/integration/*.test.mjs",
+    "test:integration": "pnpm build && node --test --test-concurrency=1 tests/integration/*.test.mjs",
+    "dev:judge": "pnpm --filter @arena/judge-worker start",
+    "test:execution-load": "node tests/load/execution-load.mjs",
     "test:load": "node tests/load/http-load.mjs"
   },
   "devDependencies": {

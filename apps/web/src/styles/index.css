@@ -4,17 +4,18 @@
 
 :root {
   /* RGB triplets so Tailwind opacity modifiers work. */
-  --bg: 17 20 26;        /* graphite */
-  --panel: 23 27 35;
-  --raised: 32 37 47;
-  --line: 45 52 65;
-  --ink: 218 223 232;
-  --dim: 140 150 166;
-  --faint: 92 101 117;
-  --accent: 122 162 247; /* signal blue */
-  --ok: 95 191 138;
-  --warn: 224 175 104;
-  --bad: 232 108 114;
+  --bg: 30 30 30;        /* charcoal editor */
+  --panel: 37 37 38;
+  --raised: 60 60 63;
+  --line: 66 66 70;
+  --ink: 245 245 247;
+  --dim: 187 187 195;
+  --faint: 155 155 165;
+  --accent: 77 159 255;  /* blue highlights readable on charcoal */
+  --primary: 0 112 224;  /* white button labels retain contrast */
+  --ok: 74 222 128;
+  --warn: 255 209 102;
+  --bad: 255 123 114;
   color-scheme: dark;
 }
 
@@ -30,23 +31,46 @@ body {
 
 * { scrollbar-width: thin; scrollbar-color: rgb(var(--line)) transparent; }
 
+html[data-arena-resizing="x"] { cursor: col-resize; }
+html[data-arena-resizing="y"] { cursor: row-resize; }
+html[data-arena-resizing] * { cursor: inherit !important; user-select: none !important; }
+html[data-arena-resizing] .monaco-editor { pointer-events: none; }
+
 @layer components {
   .btn {
-    @apply inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-line bg-raised px-2.5 py-1 text-sm text-ink
+    @apply inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-raised px-3 py-1.5 text-sm font-medium text-ink
       hover:border-faint disabled:cursor-not-allowed disabled:opacity-45;
   }
-  .btn-primary { @apply border-accent/60 bg-accent/15 text-accent hover:bg-accent/25; }
+  .btn-primary {
+    border-color: rgb(var(--primary));
+    background-color: rgb(var(--primary));
+    color: #fff;
+  }
+  .btn-primary:hover { background-color: rgb(var(--primary) / 0.9); }
   .btn-danger { @apply border-bad/50 bg-bad/10 text-bad hover:bg-bad/20; }
   .btn-ghost { @apply border-transparent bg-transparent text-dim hover:bg-raised hover:text-ink; }
   .input {
-    @apply w-full rounded border border-line bg-bg px-2.5 py-1.5 text-sm text-ink placeholder:text-faint
-      focus:border-accent focus:outline-none;
+    @apply w-full rounded-md border border-line bg-bg px-3 py-2 text-sm text-ink placeholder:text-faint
+      focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent/30;
   }
-  .panel-title { @apply flex h-8 shrink-0 items-center gap-2 border-b border-line px-3 text-xs font-semibold text-dim; }
-  .chip { @apply inline-flex items-center rounded-sm border border-line px-1.5 text-xs text-dim; }
+  .panel-title { @apply flex h-10 shrink-0 items-center gap-2 border-b border-line px-3 text-xs font-semibold text-dim; }
+  .chip { @apply inline-flex items-center rounded-md border border-line bg-raised/50 px-2 py-0.5 text-xs text-dim; }
   .kbd { @apply rounded-sm border border-line bg-bg px-1 font-mono text-xs text-dim; }
+  .resize-handle { @apply relative z-20 flex shrink-0 touch-none items-center justify-center outline-offset-[-2px]; }
+  .resize-handle-x { @apply w-3 cursor-col-resize; }
+  .resize-handle-y { @apply h-3 cursor-row-resize; }
+  .resize-handle > span { @apply rounded-full bg-line; }
+  .resize-handle-x > span { @apply h-8 w-1; }
+  .resize-handle-y > span { @apply h-1 w-8; }
+  .resize-handle:hover > span, .resize-handle:focus-visible > span { @apply bg-accent; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
+/* Highlighted mentor examples use the existing graphite/blue editor palette. */
+.mentor-markdown .hljs-keyword, .mentor-markdown .hljs-selector-tag { color: #ee86b7; }
+.mentor-markdown .hljs-string { color: #e8c47b; }
+.mentor-markdown .hljs-number, .mentor-markdown .hljs-literal { color: #b5cea8; }
+.mentor-markdown .hljs-title, .mentor-markdown .hljs-built_in { color: #77c5e8; }
+.mentor-markdown .hljs-comment { color: #96969e; }

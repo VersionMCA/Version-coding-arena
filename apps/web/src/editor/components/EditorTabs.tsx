@@ -1,5 +1,5 @@
 import { useRef, type KeyboardEvent } from 'react';
-import { IconLock, IconX } from '../../components/icons';
+import { IconFile, IconLock, IconX } from '../../components/icons';
 import { useEditor, useEditorStoreApi } from '../EditorProvider';
 
 export function EditorTabs() {
@@ -25,14 +25,14 @@ export function EditorTabs() {
     }
   };
 
-  if (openPaths.length === 0) return <div className="h-8 shrink-0 border-b border-line bg-panel" />;
+  if (openPaths.length === 0) return <div className="h-9 shrink-0 border-b border-line bg-panel" />;
 
   return (
     <div
       ref={listRef}
       role="tablist"
       aria-label="Open files"
-      className="flex h-8 shrink-0 overflow-x-auto border-b border-line bg-panel"
+      className="flex h-9 shrink-0 overflow-x-auto border-b border-line bg-panel"
     >
       {openPaths.map((path, index) => {
         const active = path === activePath;
@@ -41,7 +41,7 @@ export function EditorTabs() {
           <div
             key={path}
             className={`group flex shrink-0 items-center border-r border-line ${
-              active ? 'bg-bg text-ink shadow-[inset_0_-2px_0_rgb(var(--accent))]' : 'text-dim hover:bg-raised'
+              active ? 'bg-bg font-medium text-ink shadow-[inset_0_2px_0_rgb(var(--accent))]' : 'text-dim hover:bg-raised hover:text-ink'
             }`}
           >
             <button
@@ -57,7 +57,7 @@ export function EditorTabs() {
                 if (e.button === 1) storeApi.getState().closeFile(path);
               }}
             >
-              {files[path]?.readOnly && <IconLock width={11} height={11} className="text-faint" />}
+              {files[path]?.readOnly ? <IconLock width={12} height={12} className="text-faint" /> : <IconFile width={13} height={13} className="text-accent" />}
               <span>{name}</span>
               {dirty[path] && <span className="h-1.5 w-1.5 rounded-full bg-warn" aria-label="unsaved changes" />}
             </button>

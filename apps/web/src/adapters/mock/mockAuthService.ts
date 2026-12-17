@@ -1,25 +1,26 @@
 import { loginRequestSchema, type AuthSession, type Participant } from '@arena/shared';
 import { ServiceError, type AuthService } from '../../services/types';
 
+import { sampleProfiles } from './sampleStandings';
+
 const SESSION_KEY = 'arena:session';
 
 export const MOCK_PARTICIPANTS: readonly Participant[] = [
-  { id: 'p-1001', registrationId: 'VAI-1001', displayName: 'Aarav Mehta', role: 'participant', teamName: 'Null Pointers' },
-  { id: 'p-1002', registrationId: 'VAI-1002', displayName: 'Diya Sharma', role: 'participant', teamName: 'Stack Overflowers' },
-  { id: 'p-1003', registrationId: 'VAI-1003', displayName: 'Kabir Singh', role: 'participant' },
-  { id: 'p-1004', registrationId: 'VAI-1004', displayName: 'Ishita Rao', role: 'participant', teamName: 'Segfault' },
-  { id: 'p-1005', registrationId: 'VAI-1005', displayName: 'Vihaan Joshi', role: 'participant' },
-  { id: 'p-1006', registrationId: 'VAI-1006', displayName: 'Anaya Gupta', role: 'participant', teamName: 'Null Pointers' },
-  { id: 'p-1007', registrationId: 'VAI-1007', displayName: 'Reyansh Nair', role: 'participant' },
-  { id: 'p-1008', registrationId: 'VAI-1008', displayName: 'Myra Kulkarni', role: 'participant', teamName: 'Segfault' },
-  { id: 'p-1009', registrationId: 'VAI-1009', displayName: 'Arjun Verma', role: 'participant' },
-  { id: 'p-1010', registrationId: 'VAI-1010', displayName: 'Saanvi Iyer', role: 'participant', teamName: 'Stack Overflowers' },
+  ...sampleProfiles.map((p, i) => ({ ...p, registrationId: 'VAI-' + (1001 + i), role: 'participant' as const })),
   { id: 'a-0001', registrationId: 'ADMIN-001', displayName: 'Event Organizer', role: 'admin' },
 ];
 
 const SESSION_HOURS = 12;
 
 export class MockAuthService implements AuthService {
+  async enter(displayName: string, registrationId: string): Promise<AuthSession> {
+    const parsed = loginRequestSchema.safeParse({ registrationId });
+    if (!parsed.success || displayName.trim().length < 2) throw new ServiceError('VALIDATION_ERROR', 'Check your name and registration ID.');
+    const participant: Participant = { id: 'mock-entry-' + parsed.data.registrationId, registrationId: parsed.data.registrationId, displayName: displayName.trim(), role: 'participant' };
+    const session: AuthSession = { participant, token: 'mock-entry-token', expiresAt: new Date(Date.now() + SESSION_HOURS * 3600000).toISOString() };
+    localStorage.setItem(SESSION_KEY, JSON.stringify(session)); return session;
+  }
+  async adminLogin(): Promise<AuthSession> { throw new ServiceError('SERVICE_UNAVAILABLE', 'Mock administrator login is unavailable.'); }
   async login(registrationId: string): Promise<AuthSession> {
     const parsed = loginRequestSchema.safeParse({ registrationId });
     if (!parsed.success) {

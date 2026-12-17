@@ -1,4 +1,6 @@
 import { createServer } from 'node:http';
+import { PrismaWorkspaces } from './modules/challenge-files/workspaces';
+import { CompetitionCatalog } from './modules/challenges/catalog';
 import { createApp } from './app';
 import { loadEnv } from './config/env';
 import { createDbClient, type DbClient } from './infra/db';
@@ -11,6 +13,13 @@ import {
   PrismaParticipantRepository,
   type ParticipantRepository,
 } from './modules/auth/participantRepository';
+
+import { OfficialSubmissions } from './modules/submissions/submissions.service';
+import { Scoreboard } from './modules/scoring/scoreboard';
+import { SampleQueue } from './modules/execution/sampleQueue';
+import { AdminQuestions } from './modules/admin/questions';
+import { AIService } from './modules/ai/ai.service';
+import { GeminiProvider } from './modules/ai/providers/gemini';
 
 async function main(): Promise<void> {
   const env = loadEnv();
@@ -32,10 +41,23 @@ async function main(): Promise<void> {
   }
 
   const redis = env.REDIS_URL ? createRedis(env.REDIS_URL) : undefined;
+  const catalog = db ? new CompetitionCatalog(db) : undefined;
+  const executions = env.REDIS_URL && catalog ? new SampleQueue(env.REDIS_URL, catalog) : undefined;
+  const ai = db && catalog ? new AIService(db, catalog,
+    env.GEMINI_API_KEY?.trim() ? new GeminiProvider(env.GEMINI_API_KEY.trim(), env.GEMINI_MODEL, env.AI_OUTPUT_TOKENS, env.AI_INPUT_TOKENS) : undefined,
+    env, executions, logger) : undefined;
+  ai?.start();
   const app = createApp({
     env,
     logger,
     participants,
+    ai,
+    catalog,
+    executions,
+    submissions: db && catalog ? new OfficialSubmissions(db, catalog, executions) : undefined,
+    scoreboard: db && catalog ? new Scoreboard(db, catalog) : undefined,
+    adminQuestions: db ? new AdminQuestions(db) : undefined,
+    workspaces: db && catalog ? new PrismaWorkspaces(db, catalog) : undefined,
     health: {
       database: db ? () => db.$queryRawUnsafe('SELECT 1') : undefined,
       redis: redis
@@ -52,8 +74,9 @@ async function main(): Promise<void> {
 
   const shutdown = (signal: string) => {
     logger.info({ signal }, 'shutting down');
+    const aiStopped = Promise.resolve(ai?.close());
     server.close(() => {
-      void Promise.allSettled([db?.$disconnect(), redis?.quit()]).then(() => process.exit(0));
+      void aiStopped.finally(() => Promise.allSettled([executions?.close(), db?.$disconnect(), redis?.quit()]).then(() => process.exit(0)));
     });
     setTimeout(() => process.exit(1), 10_000).unref();
   };

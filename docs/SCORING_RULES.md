@@ -1,13 +1,12 @@
-# Scoring rules (DRAFT — needs organizer approval)
+# Scoring rules
 
-Contract: `ScoringPolicy` in `apps/api/src/modules/scoring/scoring.contract.ts`. Must be pure, deterministic and unit-tested.
+Organizer delegated the choice on 2026-12-13.
 
-## Proposed policy
-- Submission score = `round(maxScore × passedWeight / totalWeight)` over **all** tests (public + hidden), weights from `TestCase.weight`.
-- A participant's score per challenge = **best** judged submission (alternative: latest — decide). The in-app copy currently says "Only your latest submission counts" in the C++ mock challenge text; align with the decision.
-- Total = sum over challenges. Tie-break on leaderboard: earlier time of last score improvement wins; then name.
-- Compile error / timeout on all tests = 0.
-- No penalty for attempts or AI use (optional: small AI-usage tie-break) — decide.
-
-## Leaderboard ranking
-Competition ranking (1,2,2,4). Cache per few seconds. Optional freeze in final N minutes (admin).
+- Submission score = round(maxScore × passedWeight / totalWeight), including public and hidden tests. Test weights must be positive integers. Half points round upward.
+- A participant keeps the **best judged score per challenge**. Later weaker or failed submissions do not lower it.
+- Total score is the sum of published challenges in the current event. A challenge is solved when its full positive maximum score is reached.
+- No attempt or AI usage penalty. Attempts count accepted submission snapshots, including failed judging jobs; retries with the same request ID count once.
+- Compile errors receive zero. Individual timeouts and runtime errors receive no test credit. Infrastructure interruptions are marked failed and may be resubmitted.
+- Ties: earlier time of the last score improvement, then participant display name. The score improvement time is the server acceptance time of the submission that earned it, so queue delays do not penalize participants. Exact ties share competition ranks (1, 2, 2, 4).
+- The server accepts submissions only during the configured competition window, while the event is neither paused nor ended. Work accepted before the deadline may finish judging afterward.
+- Hidden inputs, expected outputs, names, IDs and program output remain private. Participants see anonymized test statuses and durations.

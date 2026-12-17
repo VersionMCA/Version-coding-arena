@@ -1,7 +1,7 @@
-# judge-worker — NOT IMPLEMENTED
-Contract only. Owner: AGENT_JUDGE (`docs/agent-tasks/AGENT_JUDGE.md`). Design: `docs/JUDGE_ARCHITECTURE.md`.
+# Sample execution worker
 
-- Consumes queue `QUEUE_NAMES.execution` ("arena-execution") with `ExecutionJobPayload`.
-- Runs participant code ONLY inside an isolated sandbox (no network; CPU/wall/memory/PID/output limits; read-only root; non-root; fresh FS per run).
-- Produces `ExecutionResult` / `Submission` results; hidden tests are read by the worker and returned anonymised.
-- Idempotent per `executionId`; bounded concurrency.
+This package consumes public sample jobs from BullMQ. Build from the repository root with pnpm build, then run pnpm dev:judge with REDIS_URL and an immutable JUDGE_IMAGE in the environment. Setup and verification commands are in the root README.
+
+Only the trusted worker can use Docker. It sends files over stdin into fresh restricted Linux containers, compares stdout outside the container and publishes public results. It needs no database credentials or hidden test access. Concurrency is two. The API rejects runs when the worker heartbeat is absent.
+
+Official judging remains pending.

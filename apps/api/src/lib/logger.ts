@@ -11,7 +11,8 @@ export function createLogger(level: string, pretty = false): Logger {
     level,
     base: { service: 'arena-api' },
     redact: {
-      paths: ['req.headers.authorization', 'req.headers.cookie', '*.token', '*.password', '*.apiKey'],
+      paths: ['req.headers.authorization', 'req.headers.cookie', 'req.body.password', 'req.body.entryKey',
+        '*.token', '*.password', '*.apiKey', '*.entryKey', '*.entryKeyHash'],
       censor: '[redacted]',
     },
     ...(pretty ? {} : {}),

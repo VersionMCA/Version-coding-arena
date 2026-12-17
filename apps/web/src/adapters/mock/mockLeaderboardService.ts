@@ -1,10 +1,10 @@
 import type { LeaderboardEntry, Paginated, Score } from '@arena/shared';
 import type { LeaderboardService } from '../../services/types';
-import { MOCK_PARTICIPANTS } from './mockAuthService';
+import { sampleProfiles } from './sampleStandings';
 
 const SCORES = [480, 455, 410, 390, 390, 340, 300, 250, 175, 100];
 
-const ENTRIES: LeaderboardEntry[] = MOCK_PARTICIPANTS.filter((p) => p.role === 'participant').map((p, i) => ({
+const ENTRIES: LeaderboardEntry[] = sampleProfiles.map((p, i) => ({
   rank: 0,
   participantId: p.id,
   displayName: p.displayName,

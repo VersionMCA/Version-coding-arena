@@ -10,6 +10,8 @@ export interface Participant {
 }
 
 export type EventStatus = 'scheduled' | 'live' | 'paused' | 'ended';
+export const ARENA_DURATION_MS = 60 * 60 * 1000;
+export interface ParticipantTimer { startedAt: string; endsAt: string }
 
 export interface EventSession {
   id: string;
@@ -22,6 +24,9 @@ export interface EventSession {
   serverTime: string;
   /** AI requests each participant may make during the event. */
   aiBudgetPerParticipant: number;
+  /** In participant mode, only timer contains the authenticated participant's deadline. */
+  timingMode?: 'participant';
+  timer?: ParticipantTimer;
 }
 
 export interface AuthSession {

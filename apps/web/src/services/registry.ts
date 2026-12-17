@@ -1,11 +1,4 @@
-import { LocalWorkspaceStorage } from '../adapters/local/localWorkspaceStorage';
-import { MockAIService } from '../adapters/mock/mockAIService';
-import { MockAuthService } from '../adapters/mock/mockAuthService';
-import { MockChallengeRepository } from '../adapters/mock/mockChallengeRepository';
-import { MockEventService } from '../adapters/mock/mockEventService';
-import { MockExecutionService } from '../adapters/mock/mockExecutionService';
-import { MockLeaderboardService } from '../adapters/mock/mockLeaderboardService';
-import { MockSubmissionService } from '../adapters/mock/mockSubmissionService';
+import { competitionServices } from '../adapters/http/competition';
 import type { Services } from './types';
 
 /**
@@ -14,13 +7,6 @@ import type { Services } from './types';
  */
 export function createServices(): Services {
   return {
-    auth: new MockAuthService(),
-    challenges: new MockChallengeRepository(),
-    event: new MockEventService(),
-    execution: new MockExecutionService(),
-    ai: new MockAIService(),
-    submissions: new MockSubmissionService(),
-    leaderboard: new MockLeaderboardService(),
-    workspaceStorage: new LocalWorkspaceStorage(),
+    ...competitionServices(),
   };
 }

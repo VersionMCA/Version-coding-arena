@@ -1,10 +1,11 @@
+import { uuid } from '../../lib/uuid';
 import { createStore, type StoreApi } from 'zustand/vanilla';
-import type { Challenge, ChallengeFile, EditorWorkspace } from '@arena/shared';
+import { starterFileId, type Challenge, type ChallengeFile, type EditorWorkspace } from '@arena/shared';
 import { languageFromPath } from '../languages';
 import { validateNewPath } from '../paths';
 import type { ActionResult, EditorState, EditorStore, EditorStoreDeps, FileEntry } from './types';
 
-const DEFAULT_AUTOSAVE_MS = 1500;
+const DEFAULT_AUTOSAVE_MS = 2000;
 
 const initialState: EditorState = {
   status: 'idle',
@@ -22,6 +23,7 @@ const initialState: EditorState = {
   revisions: {},
   saveStatus: 'saved',
   saveError: null,
+  conflict: false,
   lastSavedAt: null,
 };
 
@@ -30,6 +32,7 @@ const OK: ActionResult = { ok: true };
 
 function entryFromStarter(file: ChallengeFile): FileEntry {
   return {
+    fileId: starterFileId(file.path),
     path: file.path,
     language: file.language,
     content: file.content,
@@ -53,6 +56,10 @@ export function createEditorStore(deps: EditorStoreDeps): StoreApi<EditorStore> 
   let timer: ReturnType<typeof setTimeout> | undefined;
   /** Incremented by load()/dispose() so late async results from a stale load are ignored. */
   let epoch = 0;
+  let changed = 0;
+  let acknowledged = 0;
+  let saving = -1;
+  let structureChanged = false;
 
   return createStore<EditorStore>()((set, get) => {
     /** Copies live model text into `files[*].content` without touching savedContent. */
@@ -72,7 +79,10 @@ export function createEditorStore(deps: EditorStoreDeps): StoreApi<EditorStore> 
       return next ?? files;
     }
 
-    function scheduleAutosave(): void {
+    function scheduleAutosave(structure = true): void {
+      changed++;
+      structureChanged ||= structure;
+      if (structure && get().saveStatus !== 'offline') set({ saveStatus: 'unsaved' });
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => {
         timer = undefined;
@@ -86,6 +96,7 @@ export function createEditorStore(deps: EditorStoreDeps): StoreApi<EditorStore> 
         challengeId: s.challengeId ?? '',
         challengeVersion: s.challengeVersion,
         files: Object.values(s.files).map((f) => ({
+          fileId: f.fileId,
           path: f.path,
           language: f.language,
           content: f.content,
@@ -102,6 +113,9 @@ export function createEditorStore(deps: EditorStoreDeps): StoreApi<EditorStore> 
 
       async load(challenge: Challenge) {
         const myEpoch = ++epoch;
+        changed = acknowledged = 0;
+        saving = -1;
+        structureChanged = false;
         set({ ...initialState, status: 'loading' });
 
         const starterFiles = Object.fromEntries(challenge.files.map((f) => [f.path, f]));
@@ -109,8 +123,9 @@ export function createEditorStore(deps: EditorStoreDeps): StoreApi<EditorStore> 
         let notice: string | null = null;
         try {
           stored = await deps.storage.load(deps.participantId, challenge.id);
-        } catch {
-          notice = 'Saved work could not be read, so the starter files were loaded.';
+        } catch (err) {
+          if (myEpoch === epoch) set({ status: 'error', error: err instanceof Error ? err.message : 'Workspace load failed.' });
+          return;
         }
         if (myEpoch !== epoch) return;
 
@@ -118,13 +133,14 @@ export function createEditorStore(deps: EditorStoreDeps): StoreApi<EditorStore> 
         let openPaths: string[];
         let activePath: string | null;
 
-        if (stored && stored.files.length > 0) {
+        if (stored) {
           for (const f of stored.files) {
-            const starter = starterFiles[f.path];
+            const starter = f.fileId?.startsWith('starter:') ? starterFiles[f.fileId.slice(8)] : starterFiles[f.path];
             // Read-only files always mirror the challenge definition so they cannot drift.
             const readOnly = starter ? !starter.editable : f.readOnly;
             const content = starter && readOnly ? starter.content : f.content;
             files[f.path] = {
+              fileId: f.fileId ?? (starter ? starterFileId(f.path) : uuid()),
               path: f.path,
               language: f.language,
               content,
@@ -135,11 +151,11 @@ export function createEditorStore(deps: EditorStoreDeps): StoreApi<EditorStore> 
           }
           if (stored.challengeVersion !== challenge.version) {
             for (const starter of challenge.files) {
-              if (!files[starter.path]) files[starter.path] = entryFromStarter(starter);
+              if (!files[starter.path] && !Object.values(files).some(f => f.fileId === starterFileId(starter.path))) {
+                files[starter.path] = entryFromStarter(starter);
+              }
             }
             notice = 'The organizers updated this challenge. New starter files were added; your edits are unchanged.';
-          } else {
-            notice ??= 'Restored your last saved workspace.';
           }
           openPaths = stored.openPaths.filter((p) => files[p]);
           activePath = stored.activePath && files[stored.activePath] ? stored.activePath : (openPaths[0] ?? null);
@@ -157,7 +173,7 @@ export function createEditorStore(deps: EditorStoreDeps): StoreApi<EditorStore> 
           challengeId: challenge.id,
           challengeVersion: challenge.version,
           entryFile: challenge.runtime.entryFile,
-          permissions: challenge.permissions,
+          permissions: { ...challenge.permissions, canCreateFiles: false },
           files,
           starterFiles,
           openPaths,
@@ -168,11 +184,16 @@ export function createEditorStore(deps: EditorStoreDeps): StoreApi<EditorStore> 
           saveError: null,
           lastSavedAt: stored?.updatedAt ?? null,
         });
+        if (deps.storage.pending?.()) {
+          changed++;
+          set({ notice: 'Recovered your local edits. Syncing with the server.' });
+          await get().save();
+        }
       },
 
       openFile(path) {
         const s = get();
-        if (!s.files[path]) return;
+        if (!s.files[path] || s.activePath === path) return;
         set({
           openPaths: s.openPaths.includes(path) ? s.openPaths : [...s.openPaths, path],
           activePath: path,
@@ -202,61 +223,67 @@ export function createEditorStore(deps: EditorStoreDeps): StoreApi<EditorStore> 
         const live = deps.readLive(path);
         if (live === undefined) return;
         const isDirty = live !== entry.savedContent;
-        const wasDirty = Boolean(s.dirty[path]);
-        if (isDirty !== wasDirty) {
-          const dirty = { ...s.dirty };
-          if (isDirty) dirty[path] = true;
-          else delete dirty[path];
-          set({
-            dirty,
-            saveStatus: Object.keys(dirty).length > 0 ? 'unsaved' : s.saveStatus === 'unsaved' ? 'saved' : s.saveStatus,
-          });
-        }
-        if (isDirty) scheduleAutosave();
+        const dirty = { ...s.dirty };
+        if (isDirty) dirty[path] = true;
+        else delete dirty[path];
+        set({
+          files: { ...s.files, [path]: { ...entry, content: live } },
+          dirty,
+          saveStatus: s.saveStatus === 'offline' ? 'offline' :
+            Object.keys(dirty).length || structureChanged || saving >= 0 ? 'unsaved' : 'saved',
+        });
+        scheduleAutosave(false);
       },
 
       async save() {
-        if (timer) {
-          clearTimeout(timer);
-          timer = undefined;
-        }
-        const s0 = get();
-        if (s0.status !== 'ready' || !s0.challengeId) return;
+        if (timer) clearTimeout(timer);
+        timer = undefined;
+        if (get().status !== 'ready' || changed === acknowledged || saving === changed) return;
         const myEpoch = epoch;
-
-        const files = flushLive();
-        const previousSaved: Record<string, string> = {};
-        const savedFiles: Record<string, FileEntry> = {};
-        for (const [path, entry] of Object.entries(files)) {
-          if (entry.savedContent !== entry.content) previousSaved[path] = entry.savedContent;
-          savedFiles[path] = entry.savedContent === entry.content ? entry : { ...entry, savedContent: entry.content };
-        }
-        set({ files: savedFiles, dirty: {}, saveStatus: 'saving', saveError: null });
-
+        const sequence = changed;
+        saving = sequence;
+        flushLive();
+        const workspace = snapshot();
+        set({ saveStatus: 'saving', saveError: null });
         try {
-          await deps.storage.save(deps.participantId, snapshot());
-          if (myEpoch !== epoch) return;
-          const stillDirty = Object.keys(get().dirty).length > 0;
-          set({ saveStatus: stillDirty ? 'unsaved' : 'saved', lastSavedAt: now().toISOString() });
-        } catch (error) {
-          if (myEpoch !== epoch) return;
-          // Roll back savedContent so the files are reported dirty and the next save retries them.
-          const current = get();
-          const restored = { ...current.files };
-          const dirty = { ...current.dirty };
-          for (const [path, prev] of Object.entries(previousSaved)) {
-            const entry = restored[path];
-            if (entry) {
-              restored[path] = { ...entry, savedContent: prev };
-              dirty[path] = true;
-            }
+          await deps.storage.save(deps.participantId, workspace);
+          if (myEpoch !== epoch || saving !== sequence) return;
+          acknowledged = sequence;
+          const files = { ...get().files };
+          const dirty = { ...get().dirty };
+          for (const saved of workspace.files) {
+            const entry = files[saved.path];
+            if (!entry || entry.fileId !== saved.fileId) continue;
+            files[saved.path] = { ...entry, savedContent: saved.content };
+            if (entry.content === saved.content) delete dirty[saved.path];
+            else dirty[saved.path] = true;
           }
-          set({
-            files: restored,
-            dirty,
-            saveStatus: 'error',
-            saveError: error instanceof Error ? error.message : 'Saving failed.',
-          });
+          if (sequence === changed) structureChanged = false;
+          set({ files, dirty, conflict: false, saveStatus: sequence === changed ? 'saved' : 'unsaved', lastSavedAt: now().toISOString() });
+        } catch (err) {
+          if (myEpoch !== epoch || saving !== sequence) return;
+          const offline = err instanceof Error && 'code' in err && err.code === 'SERVICE_UNAVAILABLE';
+          const conflict = err instanceof Error && 'code' in err && err.code === 'CONFLICT';
+          set({ conflict, saveStatus: offline ? 'offline' : 'error', saveError: err instanceof Error ? err.message : 'Saving failed.' });
+          if (offline && !timer) timer = setTimeout(() => void get().save(), 10000);
+        } finally {
+          if (myEpoch === epoch && saving === sequence) saving = -1;
+        }
+      },
+
+      async downloadRecovery(loadServer) {
+        flushLive();
+        const workspace = snapshot();
+        const url = URL.createObjectURL(new Blob([JSON.stringify(workspace, null, 2)], { type: 'application/json' }));
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = workspace.challengeId + '-workspace.json';
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        if (loadServer) {
+          set({ status: 'loading' });
+          await deps.storage.clear?.(deps.participantId, workspace.challengeId);
+          window.location.reload();
         }
       },
 
@@ -266,6 +293,7 @@ export function createEditorStore(deps: EditorStoreDeps): StoreApi<EditorStore> 
         const check = validateNewPath(rawPath, Object.keys(s.files));
         if (!check.ok) return fail(check.reason);
         const entry: FileEntry = {
+          fileId: uuid(),
           path: check.path,
           language: languageFromPath(check.path),
           content: '',
@@ -393,6 +421,7 @@ export function createEditorStore(deps: EditorStoreDeps): StoreApi<EditorStore> 
           activePath: entry,
           notice: 'Project reset to the starter files.',
         });
+        scheduleAutosave();
         await get().save();
         return OK;
       },
@@ -408,6 +437,7 @@ export function createEditorStore(deps: EditorStoreDeps): StoreApi<EditorStore> 
 
       dispose() {
         epoch++;
+        deps.storage.detach?.();
         if (timer) clearTimeout(timer);
         timer = undefined;
       },

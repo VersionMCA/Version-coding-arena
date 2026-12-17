@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { IconGear } from '../../components/icons';
 import { useEditorContext, useEditorSettings } from '../EditorProvider';
 
-export function EditorSettings() {
+export function EditorSettings({ children }: { children?: ReactNode }) {
   const { settingsStore } = useEditorContext();
   const fontSize = useEditorSettings((s) => s.fontSize);
   const tabSize = useEditorSettings((s) => s.tabSize);
@@ -33,10 +33,10 @@ export function EditorSettings() {
     <div ref={rootRef} className="relative">
       <button
         type="button"
-        className="btn btn-ghost"
+        className="btn btn-ghost !px-1.5 !py-1"
         aria-label="Editor settings"
         aria-expanded={open}
-        title="Editor settings"
+        title="Editor options and settings"
         onClick={() => setOpen((o) => !o)}
       >
         <IconGear />
@@ -47,6 +47,7 @@ export function EditorSettings() {
           aria-label="Editor settings"
           className="absolute right-0 top-full z-30 mt-1 w-56 space-y-3 rounded border border-line bg-panel p-3 text-sm shadow-lg"
         >
+          {children && <div className="space-y-1 border-b border-line pb-2">{children}</div>}
           <label className="flex items-center justify-between gap-2">
             <span>Font size</span>
             <select className="input !w-20" value={fontSize} onChange={(e) => update({ fontSize: Number(e.target.value) })}>

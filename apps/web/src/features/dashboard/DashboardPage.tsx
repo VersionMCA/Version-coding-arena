@@ -4,25 +4,29 @@ import { formatDuration } from '../../lib/time';
 import { useAsync } from '../../lib/useAsync';
 import { useCountdown } from '../../lib/useCountdown';
 import { useServices } from '../../services/ServicesContext';
+import { useCompetitionSession } from '../../lib/useCompetitionSession';
+import { useSession } from '../auth/AuthProvider';
 
 export function DashboardPage() {
   const services = useServices();
   const challenges = useAsync(() => services.challenges.list(), []);
-  const event = useAsync(() => services.event.getSession(), []);
   const score = useAsync(() => services.leaderboard.myScore(), []);
-  const ai = useAsync(() => services.ai.getUsage(), []);
-  const remaining = useCountdown(event.data?.endsAt, event.data?.serverTime);
-
-  const scoreFor = (id: string) => score.data?.byChallenge.find((c) => c.challengeId === id);
+  const event = useCompetitionSession();
+  const session = useSession();
+  const remaining = useCountdown(event.data?.timingMode === 'participant' ? event.data.timer?.endsAt : event.data?.endsAt, event.data?.serverTime);
+  const admin = session.participant.role === 'admin';
 
   return (
     <div className="mx-auto max-w-5xl space-y-4 p-4">
       <section aria-label="Event status" className="grid grid-cols-1 gap-px overflow-hidden rounded border border-line bg-line sm:grid-cols-3">
-        <Stat label="Time remaining" value={remaining === null ? '—' : formatDuration(remaining)} detail={event.data ? `Event is ${event.data.status}` : event.error ?? 'Loading…'} mono />
-        <Stat label="Your score" value={score.data ? String(score.data.total) : '—'} detail={score.data ? `${score.data.solved} of ${score.data.byChallenge.length} solved` : score.error ?? 'Loading…'} />
-        <Stat label="AI requests left" value={ai.data ? `${ai.data.remaining} / ${ai.data.budget}` : '—'} detail="Each assistant request uses one" />
+        <Stat label={admin ? 'Participant time limit' : 'Time remaining'} value={admin ? '1 hour' : remaining === null ? '—' : formatDuration(remaining)}
+          detail={event.data ? (admin ? 'Starts at each participant’s first login' : `Arena is ${event.data.status}`) : event.error ?? 'Loading…'} mono />
+        <Stat label="Your score" value={score.data ? String(score.data.total) : '—'} detail={score.error ?? (score.loading ? 'Loading…' : 'Best judged score per challenge')} />
+        <Stat label="AI request budget" value={event.data ? String(event.data.aiBudgetPerParticipant) : '—'} detail="Per participant for this event" />
       </section>
 
+      {score.error && <p role="alert">{score.error} <button className="underline" onClick={score.reload}>Retry score</button></p>}
+      {event.error && <p role="alert">{event.error} <button className="underline" onClick={event.reload}>Retry</button></p>}
       <section aria-label="Challenges">
         <h2 className="mb-2 text-base font-semibold">Challenges</h2>
         {challenges.loading && <p className="text-sm text-dim">Loading challenges…</p>}
@@ -31,7 +35,8 @@ export function DashboardPage() {
             {challenges.error} <button className="underline" onClick={challenges.reload}>Retry</button>
           </p>
         )}
-        {challenges.data && (
+        {challenges.data?.length === 0 && <p className="text-sm text-dim">No published challenges yet.</p>}
+        {!!challenges.data?.length && (
           <div className="overflow-x-auto rounded border border-line">
             <table className="w-full min-w-[640px] text-left text-sm">
               <thead className="border-b border-line bg-panel text-xs text-dim">
@@ -39,13 +44,12 @@ export function DashboardPage() {
                   <th className="px-3 py-2 font-semibold">Challenge</th>
                   <th className="px-3 py-2 font-semibold">Difficulty</th>
                   <th className="px-3 py-2 font-semibold">Runtime</th>
-                  <th className="px-3 py-2 text-right font-semibold">Your score</th>
+                  <th className="px-3 py-2 text-right font-semibold">Max score</th>
                   <th className="px-3 py-2" />
                 </tr>
               </thead>
               <tbody>
                 {challenges.data.map((c) => {
-                  const s = scoreFor(c.id);
                   return (
                     <tr key={c.id} className="border-b border-line last:border-0 hover:bg-panel/60">
                       <td className="px-3 py-2">
@@ -54,7 +58,7 @@ export function DashboardPage() {
                       </td>
                       <td className="px-3 py-2"><DifficultyChip difficulty={c.difficulty} /></td>
                       <td className="px-3 py-2 text-dim">{c.runtime.label}</td>
-                      <td className="px-3 py-2 text-right font-mono">{s ? s.score : 0} / {c.maxScore}</td>
+                      <td className="px-3 py-2 text-right font-mono">{c.maxScore}</td>
                       <td className="px-3 py-2 text-right">
                         <Link className="btn btn-primary" to={`/challenges/${c.id}`}>Open</Link>
                       </td>

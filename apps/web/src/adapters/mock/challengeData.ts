@@ -42,7 +42,7 @@ const cppChallenge: Challenge = {
     'The maximum-window calculation is implemented in utils.cpp.',
     'Use Run samples to compile and check the three public tests.',
     'Hidden tests also cover n = 1, all-negative arrays and very large values.',
-    'Submit when you are confident. Only your latest submission counts.',
+    'Submit when you are confident. Your best judged submission counts.',
   ],
   files: [
     {
@@ -160,7 +160,7 @@ const pythonChallenge: Challenge = {
     entryFile: 'main.py',
   },
   permissions: {
-    canCreateFiles: true,
+    canCreateFiles: false,
     canDeleteFiles: true,
     canRenameFiles: true,
   },
@@ -285,7 +285,7 @@ const jsChallenge: Challenge = {
     entryFile: 'src/index.js',
   },
   permissions: {
-    canCreateFiles: true,
+    canCreateFiles: false,
     canDeleteFiles: true,
     canRenameFiles: true,
   },

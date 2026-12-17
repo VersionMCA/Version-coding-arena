@@ -18,10 +18,11 @@ export function LeaderboardPage() {
     <div className="mx-auto max-w-4xl space-y-3 p-4">
       <div className="flex items-baseline justify-between">
         <h2 className="text-base font-semibold">Leaderboard</h2>
-        <p className="text-xs text-warn" role="note">Sample standings: scoring is not connected in this build.</p>
+        <p className="text-xs text-dim">Best judged score per challenge</p>
       </div>
       {board.loading && <p className="text-sm text-dim">Loading…</p>}
-      {board.error && <p role="alert" className="text-sm text-bad">{board.error}</p>}
+      {board.error && <p role="alert" className="text-sm text-bad">{board.error} <button className="underline" onClick={board.reload}>Retry</button></p>}
+      {board.data?.items.length === 0 && <p>No participants are available yet.</p>}
       {board.data && (
         <div className="overflow-x-auto rounded border border-line">
           <table className="w-full min-w-[520px] text-left text-sm">

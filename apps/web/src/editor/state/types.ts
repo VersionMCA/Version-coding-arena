@@ -2,6 +2,7 @@ import type { Challenge, ChallengeFile, ChallengePermissions, EditorWorkspace, L
 import type { WorkspaceStorage } from '../../services/types';
 
 export interface FileEntry {
+  fileId: string;
   path: string;
   language: Language;
   /** Latest content synced from the editor model. The live model may be ahead of it between flushes. */
@@ -14,7 +15,7 @@ export interface FileEntry {
 }
 
 export type EditorStatus = 'idle' | 'loading' | 'ready' | 'error';
-export type SaveStatus = 'saved' | 'unsaved' | 'saving' | 'error';
+export type SaveStatus = 'saved' | 'unsaved' | 'saving' | 'offline' | 'error';
 
 export type ActionResult = { ok: true } | { ok: false; reason: string };
 
@@ -42,6 +43,7 @@ export interface EditorState {
 
   saveStatus: SaveStatus;
   saveError: string | null;
+  conflict: boolean;
   lastSavedAt: string | null;
 }
 
@@ -53,6 +55,7 @@ export interface EditorActions {
   /** Called by the editor controller on every model change. Cheap: only flips dirty flags. */
   markEdited(path: string): void;
   save(): Promise<void>;
+  downloadRecovery(loadServer: boolean): Promise<void>;
   createFile(path: string): ActionResult;
   deleteFile(path: string): ActionResult;
   renameFile(from: string, to: string): ActionResult;

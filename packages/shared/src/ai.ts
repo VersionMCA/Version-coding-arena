@@ -2,7 +2,24 @@ export interface AIUsage {
   used: number;
   budget: number;
   remaining: number;
+  enabled?: boolean;
+  reason?: string;
 }
+
+export const AI_MODES = ['syntax', 'explain', 'debug', 'hint', 'optimize', 'review'] as const;
+export type AIMode = typeof AI_MODES[number];
+export interface AIReference { title: string; url: string }
+export interface AIJob {
+  id: string;
+  status: 'QUEUED' | 'RUNNING' | 'COMPLETED' | 'FAILED' | 'CANCELLED';
+  message: string;
+  error?: string;
+  context: string[];
+  references: AIReference[];
+  usage: AIUsage;
+}
+export interface AIConversation { messages: AIMessage[]; activeRequestId?: string; usage: AIUsage }
+export interface AISettings { enabled: boolean; proctored: boolean; budget: number; globallyEnabled: boolean }
 
 export interface AIPatchEdit {
   /** 1-based inclusive line range in the file as sent in the request. */
@@ -35,4 +52,6 @@ export interface AIMessage {
   patches?: AIPatch[];
   /** Set when the request failed so the UI can render an error bubble. */
   error?: string;
+  context?: string[];
+  references?: AIReference[];
 }

@@ -1,21 +1,27 @@
-import { Router } from 'express';
-import { loginRequestSchema, type LoginRequest } from '@arena/shared';
+import { Router, type RequestHandler } from 'express';
+import { adminLoginSchema, participantEntrySchema, loginRequestSchema, type LoginRequest } from '@arena/shared';
 import { asyncHandler, sendOk } from '../../lib/http';
-import { requireAuth } from '../../middleware/auth';
 import { rateLimit } from '../../middleware/rateLimit';
 import { validate } from '../../middleware/validate';
 import type { AuthService } from './auth.service';
 import type { TokenService } from './tokens';
 
-export function authRouter(auth: AuthService, tokens: TokenService): Router {
+export function authRouter(auth: AuthService, tokens: TokenService, authed: RequestHandler): Router {
   const router = Router();
-  // 10 attempts/minute/IP protects against registration-ID enumeration.
-  const loginLimit = rateLimit({ windowMs: 60_000, max: 10 });
+  router.post('/admin/login', rateLimit({ windowMs: 60000, max: 30 }), rateLimit({ windowMs: 60000, max: 10, failuresOnly: true }),
+    validate(adminLoginSchema), asyncHandler(async (req, res) => sendOk(res, await auth.adminLogin(req.body.username, req.body.password))));
+  const burst = rateLimit({ windowMs: 60_000, max: 350 });
+  const failures = rateLimit({ windowMs: 60_000, max: 25, failuresOnly: true });
+  const account = rateLimit({ windowMs: 60_000, max: 10, key: req => (req.body as LoginRequest).registrationId });
+  router.post('/enter', burst, failures, validate(participantEntrySchema), account,
+    asyncHandler(async (req, res) => sendOk(res, await auth.enter(req.body))));
 
   router.post(
     '/login',
-    loginLimit,
+    burst,
+    failures,
     validate(loginRequestSchema),
+    account,
     asyncHandler(async (req, res) => {
       const { registrationId } = req.body as LoginRequest;
       sendOk(res, await auth.login(registrationId));
@@ -24,14 +30,14 @@ export function authRouter(auth: AuthService, tokens: TokenService): Router {
 
   router.get(
     '/me',
-    requireAuth(tokens),
+    authed,
     asyncHandler(async (req, res) => {
       sendOk(res, await auth.me(req.auth!.participantId));
     }),
   );
 
-  // Tokens are stateless; logout is client-side. Kept so clients have a stable endpoint to call.
-  router.post('/logout', requireAuth(tokens), (_req, res) => {
+  router.post('/logout', authed, (req, res) => {
+    tokens.revoke(req.header('authorization')!.slice('Bearer '.length));
     res.status(204).end();
   });
 

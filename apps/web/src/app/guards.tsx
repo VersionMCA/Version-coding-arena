@@ -1,15 +1,15 @@
-import { Navigate, Outlet, useLocation } from 'react-router-dom';
+import { Navigate, Outlet } from 'react-router-dom';
 import { useAuth } from '../features/auth/AuthProvider';
+import { AdminLoginPage } from '../features/auth/AdminLoginPage';
 
 export function RequireAuth() {
   const { session } = useAuth();
-  const location = useLocation();
-  if (!session) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+  if (!session) return <Navigate to="/start" replace />;
   return <Outlet />;
 }
 
 export function RequireAdmin() {
   const { session } = useAuth();
-  if (session?.participant.role !== 'admin') return <Navigate to="/" replace />;
+  if (session?.participant.role !== 'admin') return <AdminLoginPage />;
   return <Outlet />;
 }

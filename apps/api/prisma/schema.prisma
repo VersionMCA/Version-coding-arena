@@ -46,6 +46,7 @@ enum TestStatus {
 model Participant {
   id             String   @id @default(cuid())
   registrationId String   @unique
+  entryKeyHash   String?
   displayName    String
   teamName       String?
   role           Role     @default(PARTICIPANT)
@@ -56,6 +57,8 @@ model Participant {
   aiRequests  AIRequestLog[]
   scores      ChallengeScore[]
   workspaces  WorkspaceSnapshot[]
+  attempts    ParticipantAttempt[]
+  aiConversations AIConversation[]
 
   @@index([teamName])
 }
@@ -66,10 +69,31 @@ model EventSession {
   status                 EventStatus @default(SCHEDULED)
   startsAt               DateTime
   endsAt                 DateTime
-  aiBudgetPerParticipant Int         @default(30)
+  aiBudgetPerParticipant Int         @default(15)
+  aiEnabled              Boolean     @default(true)
+  proctored              Boolean     @default(false)
   createdAt              DateTime    @default(now())
 
   challenges Challenge[]
+  attempts   ParticipantAttempt[]
+  aiConversations AIConversation[]
+
+  @@index([createdAt(sort: Desc), id])
+}
+
+/// One persistent hour per participant/event. Login and refresh never replace an existing attempt.
+model ParticipantAttempt {
+  eventId       String
+  participantId String
+  startedAt     DateTime
+  endsAt        DateTime
+
+  event       EventSession @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  participant Participant  @relation(fields: [participantId], references: [id], onDelete: Cascade)
+
+  @@id([eventId, participantId])
+  @@index([participantId])
+  @@index([eventId, endsAt])
 }
 
 model Challenge {
@@ -79,6 +103,9 @@ model Challenge {
   title        String
   summary      String
   description  String
+  tags         String[]   @default([])
+  requirements String[]   @default([])
+  instructions String[]   @default([])
   difficulty   Difficulty
   maxScore     Int
   runtimeLang  String
@@ -90,15 +117,18 @@ model Challenge {
   /// Bumped when starter files change so stale local workspaces can be detected.
   version      Int        @default(1)
   isPublished  Boolean    @default(false)
+  deletedAt    DateTime?
 
   event       EventSession     @relation(fields: [eventId], references: [id], onDelete: Cascade)
   files       ChallengeFile[]
   testCases   TestCase[]
   submissions Submission[]
   scores      ChallengeScore[]
+  aiRequests  AIRequestLog[]
 
   @@unique([eventId, slug])
   @@index([eventId, isPublished])
+  @@index([eventId, isPublished, deletedAt])
 }
 
 model ChallengeFile {
@@ -129,6 +159,12 @@ model TestCase {
 }
 
 model Submission {
+  requestId        String?
+  judgeJobId       String? @unique
+  challengeVersion Int     @default(1)
+  maxScore         Int     @default(0)
+  compileOutput    String?
+  failureMessage   String?
   id            String           @id @default(cuid())
   participantId String
   challengeId   String
@@ -145,11 +181,13 @@ model Submission {
   challenge   Challenge          @relation(fields: [challengeId], references: [id])
   results     SubmissionResult[]
 
+  @@unique([participantId, requestId])
   @@index([participantId, challengeId, submittedAt(sort: Desc)])
   @@index([status, submittedAt])
 }
 
 model SubmissionResult {
+  actualOutput String?
   id           String     @id @default(cuid())
   submissionId String
   testCaseId   String
@@ -183,13 +221,56 @@ model AIRequestLog {
   promptChars   Int
   succeeded     Boolean
   createdAt     DateTime @default(now())
+  eventId       String?
+  conversationId String?
+  conversationRevision Int @default(0)
+  requestId     String?
+  fingerprint   String?
+  mode          String @default("syntax")
+  status        String @default("FAILED")
+  charged       Boolean @default(false)
+  userText      String @default("")
+  responseText  String @default("")
+  contextLabels String[] @default([])
+  references    Json @default("[]")
+  payload       Json?
+  failureMessage String?
+  provider      String?
+  model         String?
+  inputTokens   Int @default(0)
+  outputTokens  Int @default(0)
+  thinkingTokens Int @default(0)
+  tokenUsageKnown Boolean @default(false)
+  startedAt     DateTime?
+  finishedAt    DateTime?
 
   participant Participant @relation(fields: [participantId], references: [id])
+  challenge   Challenge   @relation(fields: [challengeId], references: [id])
 
   @@index([participantId, createdAt])
+  @@index([challengeId, createdAt])
+  @@unique([participantId, requestId])
+  @@index([eventId, participantId, charged])
+  @@index([status, createdAt])
+  @@index([conversationId, conversationRevision, createdAt])
 }
 
-/// Optional server-side copy of editor workspaces (the browser keeps the primary copy for now).
+/// Mode-specific conversation epochs allow clear-chat without changing request accounting.
+model AIConversation {
+  id String @id @default(cuid())
+  participantId String
+  eventId String
+  scope String
+  mode String
+  revision Int @default(0)
+  createdAt DateTime @default(now())
+  participant Participant @relation(fields: [participantId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "AIConversation_participant_fkey")
+  event EventSession @relation(fields: [eventId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "AIConversation_event_fkey")
+  @@unique([eventId, participantId, scope, mode])
+  @@index([participantId])
+}
+
+/// Authoritative multi-file workspace and revision. The browser retains unsent edits for recovery.
 model WorkspaceSnapshot {
   participantId String
   challengeId   String

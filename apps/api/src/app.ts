@@ -15,45 +15,75 @@ import { healthRouter, type HealthChecks } from './modules/health.router';
 import { notImplementedRouter } from './modules/notImplemented';
 import { requireAuth, requireRole } from './middleware/auth';
 
+import type { CompetitionCatalog } from './modules/challenges/catalog';
+import { catalogRouter } from './modules/challenges/catalog.router';
+
+import type { WorkspaceService } from './modules/challenge-files/workspace.contract';
+import { workspaceRouter } from './modules/challenge-files/workspace.router';
+
+import type { ExecutionService } from './modules/execution/execution.contract';
+import { executionRouter } from './modules/execution/execution.router';
+
+import type { SubmissionsService } from './modules/submissions/submissions.contract';
+import { submissionsRouter } from './modules/submissions/submissions.router';
+import type { Scoreboard } from './modules/scoring/scoreboard';
+import { scoreboardRouter } from './modules/scoring/scoreboard.router';
+import { adminQuestionsRouter } from './modules/admin/questions.router';
+import type { AdminQuestions } from './modules/admin/questions';
+import type { AIService } from './modules/ai/ai.service';
+import { aiRouter, adminAIRouter } from './modules/ai/ai.router';
+
 export interface AppDeps {
-  env: Pick<Env, 'SESSION_SECRET' | 'SESSION_TTL_HOURS' | 'CORS_ORIGIN' | 'NODE_ENV'>;
+  ai?: AIService;
+  adminQuestions?: AdminQuestions;
+  submissions?: SubmissionsService;
+  scoreboard?: Scoreboard;
+  executions?: ExecutionService;
+  workspaces?: WorkspaceService;
+  catalog?: CompetitionCatalog;
+  env: Pick<Env, 'SESSION_SECRET' | 'SESSION_TTL_HOURS' | 'CORS_ORIGIN' | 'NODE_ENV'> & Partial<Pick<Env, 'ADMIN_USERNAME' | 'ADMIN_PASSWORD'>>;
   logger: Logger;
   participants: ParticipantRepository;
   health?: HealthChecks;
 }
 
-export function createApp({ env, logger, participants, health = {} }: AppDeps): Express {
+export function createApp({ env, logger, participants, catalog, workspaces, executions, submissions, scoreboard, adminQuestions, ai, health = {} }: AppDeps): Express {
   const app = express();
   app.disable('x-powered-by');
-  // Behind nginx: trust the first proxy hop so req.ip (rate limiting) is the real client.
-  app.set('trust proxy', 1);
+  // Limit the connecting peer. Direct clients cannot choose their IP bucket via headers.
 
   app.use(requestId);
   app.use(pinoHttp({ logger, genReqId: (req) => (req as express.Request).requestId, autoLogging: { ignore: (req) => req.url?.endsWith('/health') ?? false } }));
   app.use(helmet());
   app.use(cors({ origin: env.CORS_ORIGIN.split(',').map((s) => s.trim()), credentials: false }));
-  // 2 MB covers ~50 typical source files; larger payloads are rejected before parsing.
-  app.use(express.json({ limit: '2mb' }));
-
   const tokens = createTokenService(env.SESSION_SECRET, env.SESSION_TTL_HOURS);
-  const auth = new AuthService(participants, tokens);
-  const authed = requireAuth(tokens);
+  const auth = new AuthService(participants, tokens, env.NODE_ENV === 'production', catalog ? id => catalog.beginParticipant(id) : undefined,
+    { username: env.ADMIN_USERNAME ?? 'admin', password: env.ADMIN_PASSWORD });
+  const authed = requireAuth(tokens, participants);
+
+  // Private test data can be larger than participant workspaces. Authenticate before parsing it.
+  app.use(API_PREFIX + '/admin', (_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); },
+    authed, requireRole('admin'), express.json({ limit: '16mb' }));
+  app.use(express.json({ limit: '2mb' }));
 
   app.use('/health', healthRouter(health));
   const api = express.Router();
   api.use('/health', healthRouter(health));
-  api.use('/auth', authRouter(auth, tokens));
+  api.use((_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
+  api.use('/auth', authRouter(auth, tokens, authed));
 
   // Modules below are contract-only. Each answers 501 until its owning agent replaces the router.
   api.use('/participants', authed, requireRole('admin'), notImplementedRouter('participants', 'AGENT_ADMIN.md'));
-  api.use('/challenges', authed, notImplementedRouter('challenges', 'AGENT_BACKEND.md'));
-  api.use('/workspaces', authed, notImplementedRouter('challenge files', 'AGENT_BACKEND.md'));
-  api.use('/ai', authed, notImplementedRouter('AI', 'AGENT_AI.md'));
-  api.use('/executions', authed, notImplementedRouter('execution', 'AGENT_JUDGE.md'));
-  api.use('/submissions', authed, notImplementedRouter('submissions', 'AGENT_JUDGE.md'));
-  api.use('/scores', authed, notImplementedRouter('scoring', 'AGENT_BACKEND.md'));
-  api.use('/leaderboard', authed, notImplementedRouter('leaderboard', 'AGENT_BACKEND.md'));
-  api.use('/admin', authed, requireRole('admin'), notImplementedRouter('administration', 'AGENT_ADMIN.md'));
+  api.use(['/event', '/challenges'], authed);
+  api.use(catalogRouter(catalog));
+  api.use('/workspaces', authed, requireRole('participant'), workspaceRouter(workspaces));
+  api.use('/ai', authed, aiRouter(ai));
+  api.use('/executions', authed, requireRole('participant'), executionRouter(executions));
+  api.use('/submissions', authed, requireRole('participant'), submissionsRouter(submissions));
+  api.use(['/scores', '/leaderboard'], authed);
+  api.use(scoreboardRouter(scoreboard));
+  api.use('/admin', authed, requireRole('admin'), adminQuestionsRouter(adminQuestions, catalog?.timing));
+  api.use('/admin', authed, requireRole('admin'), adminAIRouter(ai));
 
   app.use(API_PREFIX, api);
   app.use(notFoundHandler);

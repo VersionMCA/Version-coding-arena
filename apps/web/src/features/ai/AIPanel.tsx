@@ -1,145 +1,101 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useStore } from 'zustand';
 import type { StoreApi } from 'zustand/vanilla';
-import { MAX_AI_PROMPT_CHARS, type AIMessage, type AIPatch } from '@arena/shared';
+import { MAX_AI_PROMPT_CHARS, type AIMode, type AIMessage } from '@arena/shared';
 import { IconSpark } from '../../components/icons';
 import type { AIStore } from './aiStore';
+import { MentorMarkdown, safeReference } from './MentorMarkdown';
+
+const MODES: Record<AIMode, { description: string; suggestion: string }> = {
+  syntax: { description: 'Language concepts and approved documentation. No problem or code is shared.', suggestion: 'How does a map differ from a set?' },
+  explain: { description: 'Understand the public problem and examples. No workspace is shared.', suggestion: 'Explain the input and output format.' },
+  debug: { description: 'Inspect current files and the latest available public run.', suggestion: 'Help me narrow down the likely error.' },
+  hint: { description: 'One conceptual hint at a time. Sharing code is optional.', suggestion: 'Give me a small hint for the next step.' },
+  optimize: { description: 'Discuss efficiency using current code and available public timings.', suggestion: 'What is the time complexity of my approach?' },
+  review: { description: 'Review current code against public requirements and edge cases.', suggestion: 'What assumptions should I double-check?' },
+};
+const PRIMARY_MODES = [
+  { mode: 'explain', label: 'Understand' }, { mode: 'hint', label: 'Hint' },
+  { mode: 'debug', label: 'Debug' }, { mode: 'syntax', label: 'Language & Docs' },
+] as const;
+const DEBUG_ACTIONS = [
+  { mode: 'debug', label: 'Find bug' }, { mode: 'review', label: 'Edge cases' }, { mode: 'optimize', label: 'Complexity' },
+] as const;
 
 export function AIPanel({ store }: { store: StoreApi<AIStore> }) {
-  const messages = useStore(store, (s) => s.messages);
-  const usage = useStore(store, (s) => s.usage);
-  const sending = useStore(store, (s) => s.sending);
+  const state = useStore(store);
   const [prompt, setPrompt] = useState('');
-  const [includeFile, setIncludeFile] = useState(true);
-  const [wantsPatch, setWantsPatch] = useState(false);
+  const [shareCode, setShareCode] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
-
   useEffect(() => {
-    void store.getState().refreshUsage();
+    const refresh = () => void store.getState().refreshUsage();
+    refresh(); void store.getState().load();
+    const timer = setInterval(refresh, 15000);
+    window.addEventListener('online', refresh); window.addEventListener('focus', refresh);
+    return () => { clearInterval(timer); window.removeEventListener('online', refresh); window.removeEventListener('focus', refresh); store.getState().dispose(); };
   }, [store]);
-  useEffect(() => {
-    endRef.current?.scrollIntoView?.({ block: 'end' });
-  }, [messages.length, sending]);
-
-  const exhausted = usage !== null && usage.remaining <= 0;
+  useEffect(() => { endRef.current?.scrollIntoView?.({ block: 'end' }); }, [state.messages.length, state.sending]);
+  const exhausted = !!state.usage && state.usage.remaining <= 0;
+  const unavailable = state.usage?.enabled === false;
+  const primaryMode = state.mode === 'review' || state.mode === 'optimize' ? 'debug' : state.mode;
+  const switchMode = (mode: AIMode) => { setPrompt(''); setShareCode(false); void state.switchMode(mode); };
   const submit = () => {
-    if (!prompt.trim() || sending || exhausted) return;
-    void store.getState().send({ prompt, includeActiveFile: includeFile, wantsPatch });
-    setPrompt('');
+    if (!prompt.trim() || state.sending || state.loading || exhausted || unavailable) return;
+    void state.send({ prompt, shareCode }); setPrompt('');
   };
-  const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
-      submit();
-    }
+  const onKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); submit(); }
   };
-  const pct = usage ? Math.min(100, Math.round((usage.used / Math.max(1, usage.budget)) * 100)) : 0;
-
-  return (
-    <section aria-label="AI assistant" className="flex h-full min-h-0 flex-col bg-panel">
-      <div className="panel-title justify-between">
-        <span className="flex items-center gap-1.5"><IconSpark width={12} height={12} /> AI assistant</span>
-        <span className="font-mono text-xs" aria-label="AI usage">
-          {usage ? `${usage.used}/${usage.budget} used` : 'usage unavailable'}
-        </span>
-      </div>
-      <div className="h-0.5 shrink-0 bg-line" role="presentation">
-        <div className={`h-full ${pct > 85 ? 'bg-bad' : pct > 60 ? 'bg-warn' : 'bg-accent'}`} style={{ width: `${pct}%` }} />
-      </div>
-
-      <div className="min-h-0 flex-1 space-y-3 overflow-auto p-3 text-sm" role="log" aria-live="polite" aria-label="Conversation">
-        {messages.length === 0 && (
-          <p className="text-dim">
-            Ask for an explanation, a bug hunt or a suggested change. Each request uses one of your AI requests, and the
-            assistant sees only the files you choose to share.
-          </p>
-        )}
-        {messages.map((m) => (
-          <Message key={m.id} message={m} store={store} />
-        ))}
-        {sending && <p className="text-dim">Waiting for the assistant…</p>}
-        <div ref={endRef} />
-      </div>
-
-      <form
-        className="shrink-0 space-y-2 border-t border-line p-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          submit();
-        }}
-      >
-        <textarea
-          className="input min-h-[64px] resize-y"
-          aria-label="Message to the AI assistant"
-          placeholder={exhausted ? 'Your AI budget is used up.' : 'Ask about your code…'}
-          value={prompt}
-          maxLength={MAX_AI_PROMPT_CHARS}
-          disabled={exhausted}
-          onChange={(e) => setPrompt(e.target.value)}
-          onKeyDown={onKey}
-        />
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-dim">
-          <label className="flex items-center gap-1">
-            <input type="checkbox" checked={includeFile} onChange={(e) => setIncludeFile(e.target.checked)} /> Share active file
-          </label>
-          <label className="flex items-center gap-1">
-            <input type="checkbox" checked={wantsPatch} onChange={(e) => setWantsPatch(e.target.checked)} /> Ask for a patch
-          </label>
-          <button type="submit" className="btn btn-primary ml-auto" disabled={!prompt.trim() || sending || exhausted}>
-            Send
-          </button>
-        </div>
-      </form>
-    </section>
-  );
-}
-
-function Message({ message, store }: { message: AIMessage; store: StoreApi<AIStore> }) {
-  const isUser = message.role === 'user';
-  return (
-    <div className={isUser ? 'ml-6' : 'mr-2'}>
-      <div className="mb-0.5 text-xs text-faint">{isUser ? 'You' : 'Assistant'}</div>
-      {message.error ? (
-        <p role="alert" className="rounded border border-bad/40 bg-bad/10 px-2.5 py-1.5 text-bad">{message.error}</p>
-      ) : (
-        <p className={`whitespace-pre-wrap rounded px-2.5 py-1.5 ${isUser ? 'bg-accent/15' : 'bg-raised'}`}>{message.content}</p>
-      )}
-      {message.patches?.map((patch) => <PatchCard key={patch.id} patch={patch} store={store} />)}
+  return <section aria-label="AI assistant" className="flex h-full min-h-0 flex-col bg-panel">
+    <div className="panel-title justify-between">
+      <span className="flex items-center gap-1.5"><IconSpark width={12} height={12} /> Agentra</span>
+      <span className="font-mono text-xs" aria-label="AI usage">{state.usage ? `${state.usage.remaining}/${state.usage.budget} left` : '…'}</span>
     </div>
-  );
-}
-
-export function PatchCard({ patch, store }: { patch: AIPatch; store: StoreApi<AIStore> }) {
-  const applied = useStore(store, (s) => s.applied[patch.id]);
-  const error = useStore(store, (s) => s.patchErrors[patch.id]);
-  return (
-    <div className="mt-2 rounded border border-line bg-bg" data-testid="patch-card">
-      <div className="flex items-center gap-2 border-b border-line px-2 py-1">
-        <span className="font-mono text-xs">{patch.path}</span>
-        <span className="text-xs text-dim">suggested patch</span>
+    <div className="shrink-0 space-y-1.5 border-b border-line p-2">
+      <div className="flex items-center gap-2">
+        <select aria-label="AI mode" className="input min-w-0 flex-1 !py-1 text-xs" value={primaryMode} disabled={state.sending || state.loading}
+          onChange={event => switchMode(event.target.value as AIMode)}>
+          {PRIMARY_MODES.map(({ mode, label }) => <option key={mode} value={mode}>{label}</option>)}
+        </select>
+        <button className="btn btn-ghost !px-2 !text-xs" disabled={state.loading} onClick={() => void state.clear()}>Clear chat</button>
       </div>
-      <p className="px-2 pt-1.5 text-xs text-dim">{patch.description}</p>
-      <div className="space-y-1.5 p-2">
-        {patch.edits.map((edit, i) => (
-          <div key={i}>
-            <div className="text-xs text-faint">
-              {edit.startLine === edit.endLine + 1
-                ? `Insert before line ${edit.startLine}`
-                : `Replace lines ${edit.startLine}-${edit.endLine}`}
-            </div>
-            <pre className="overflow-auto rounded-sm bg-panel p-1.5 font-mono text-xs text-ok">{edit.replacement || '(delete these lines)'}</pre>
-          </div>
-        ))}
-      </div>
-      {error && <p role="alert" className="px-2 pb-1 text-xs text-bad">{error}</p>}
-      <div className="flex gap-2 border-t border-line p-2">
-        {applied ? (
-          <button type="button" className="btn" onClick={() => store.getState().undoPatch(patch.id)}>Undo patch</button>
-        ) : (
-          <button type="button" className="btn btn-primary" onClick={() => store.getState().applyPatchById(patch)}>Apply patch</button>
-        )}
-        <span className="self-center text-xs text-faint">Review before applying. The result is not tested for you.</span>
-      </div>
+      {primaryMode === 'debug' && <div role="group" aria-label="Debug actions" className="grid grid-cols-3 gap-1">
+        {DEBUG_ACTIONS.map(({ mode, label }) => <button key={mode} type="button" aria-pressed={state.mode === mode}
+          className={`rounded border px-1 py-1.5 text-[11px] ${state.mode === mode ? 'border-accent/40 bg-accent/10 text-accent' : 'border-line text-dim hover:text-ink'}`}
+          disabled={state.sending || state.loading} onClick={() => switchMode(mode)}>{label}</button>)}
+      </div>}
+      <p className="text-[11px] leading-4 text-dim">{MODES[state.mode].description}</p>
     </div>
-  );
+    <div className="min-h-0 flex-1 space-y-3 overflow-auto p-3 text-sm" role="log" aria-live="polite" aria-label="Conversation">
+      {state.loading && <p role="status" className="text-dim">Restoring conversation…</p>}
+      {!state.loading && !state.messages.length && <button className="w-full rounded border border-line p-2 text-left text-xs text-dim hover:text-text"
+        onClick={() => setPrompt(MODES[state.mode].suggestion)}>{MODES[state.mode].suggestion}</button>}
+      {state.messages.map(message => <Message key={message.id} message={message} mode={state.mode} />)}
+      {state.sending && <p role="status" className="text-xs text-dim">{state.phase} Responses are checked before display.</p>}
+      {unavailable && <p role="alert" className="text-xs text-warn">{state.usage?.reason}</p>}
+      {state.error && <div role="alert" className="rounded border border-bad/40 p-2 text-xs text-bad">{state.error}
+        <button className="btn ml-2 !text-xs" disabled={state.sending || state.loading} onClick={() => void state.retry()}>Retry</button></div>}
+      <div ref={endRef} />
+    </div>
+    <form className="shrink-0 space-y-2 border-t border-line p-2" onSubmit={event => { event.preventDefault(); submit(); }}>
+      {state.context.length > 0 && <p className="truncate text-[10px] text-faint" title={state.context.join(' · ')}>Last context: {state.context.join(' · ')}</p>}
+      {state.mode === 'hint' && <label className="flex items-center gap-1 text-xs text-dim"><input type="checkbox" checked={shareCode}
+        onChange={event => setShareCode(event.target.checked)} />Share current workspace</label>}
+      <textarea className="input min-h-[64px] resize-y" aria-label="Message to the AI assistant" placeholder={exhausted ? 'Your AI allowance is used up.' : `Ask Agentra…`}
+        value={prompt} maxLength={MAX_AI_PROMPT_CHARS} disabled={exhausted || unavailable || state.sending} onChange={event => setPrompt(event.target.value)} onKeyDown={onKey} />
+      <div className="flex items-center justify-between text-[10px] text-faint"><span>Mentoring only · no automatic edits</span>
+        {state.sending ? <button type="button" className="btn !text-xs" onClick={() => void state.stop()}>Stop generation</button> :
+          <button type="submit" className="btn btn-primary !text-xs" disabled={!prompt.trim() || exhausted || unavailable || state.loading}>Send</button>}
+      </div>
+    </form>
+  </section>;
+}
+function Message({ message, mode }: { message: AIMessage; mode: AIMode }) {
+  return <div className={message.role === 'user' ? 'ml-5 rounded bg-accent/10 p-2' : 'rounded bg-raised p-2'}>
+    <div className="mb-1 text-[10px] text-faint">{message.role === 'user' ? 'You' : 'Agentra'}</div>
+    {message.error ? <p role="alert" className="text-xs text-bad">{message.error}</p> : message.role === 'user' ?
+      <p className="whitespace-pre-wrap text-xs">{message.content}</p> : <MentorMarkdown message={message} allowCopy={mode === 'syntax'} />}
+    {!!message.context?.length && <p className="mt-2 text-[10px] text-faint">Context: {message.context.join(' · ')}</p>}
+    {message.references?.filter(ref => safeReference(ref.url)).map(ref => <a key={ref.url} href={ref.url} target="_blank" rel="noopener noreferrer" className="mt-1 block truncate text-xs text-accent">{ref.title} ↗</a>)}
+  </div>;
 }

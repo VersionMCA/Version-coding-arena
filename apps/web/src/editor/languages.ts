@@ -23,7 +23,8 @@ export function languageFromPath(path: string): Language {
   const name = path.split('/').pop() ?? path;
   const dot = name.lastIndexOf('.');
   if (dot <= 0) return 'plaintext';
-  return BY_EXTENSION[name.slice(dot + 1).toLowerCase()] ?? 'plaintext';
+  const extension = name.slice(dot + 1).toLowerCase();
+  return Object.prototype.hasOwnProperty.call(BY_EXTENSION, extension) ? BY_EXTENSION[extension]! : 'plaintext';
 }
 
 /** Monaco language ids differ slightly from our contract (e.g. 'cpp' is 'cpp', 'plaintext' is 'plaintext'). */

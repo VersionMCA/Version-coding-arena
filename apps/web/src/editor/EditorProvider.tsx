@@ -13,12 +13,14 @@ import type { Challenge } from '@arena/shared';
 import { useServices } from '../services/ServicesContext';
 import type { EditorController } from './runtime/EditorController';
 import { createSettingsStore, type EditorSettingsStore } from './settings';
+import { createLayoutStore, type WorkspaceLayoutStore } from './layout';
 import { createEditorStore } from './state/editorStore';
 import type { EditorStore } from './state/types';
 
 export interface EditorContextValue {
   store: StoreApi<EditorStore>;
   settingsStore: StoreApi<EditorSettingsStore>;
+  layoutStore: StoreApi<WorkspaceLayoutStore>;
   controllerRef: MutableRefObject<EditorController | null>;
   /** Latest run/submit callbacks, read by keyboard shortcuts inside Monaco. */
   commandsRef: MutableRefObject<{ onRun: () => void }>;
@@ -29,13 +31,14 @@ const EditorContext = createContext<EditorContextValue | null>(null);
 interface ProviderProps {
   challenge: Challenge;
   participantId: string;
+  eventId: string;
   onRun?: () => void;
   autosaveDelayMs?: number;
   children: ReactNode;
 }
 
 /** Owns the editor store for one challenge. Remount (via `key`) when the challenge changes. */
-export function EditorProvider({ challenge, participantId, onRun, autosaveDelayMs, children }: ProviderProps) {
+export function EditorProvider({ challenge, participantId, eventId, onRun, autosaveDelayMs, children }: ProviderProps) {
   const { workspaceStorage } = useServices();
   const controllerRef = useRef<EditorController | null>(null);
   const commandsRef = useRef<{ onRun: () => void }>({ onRun: () => undefined });
@@ -44,11 +47,12 @@ export function EditorProvider({ challenge, participantId, onRun, autosaveDelayM
   const [value] = useState<EditorContextValue>(() => ({
     store: createEditorStore({
       participantId,
-      storage: workspaceStorage,
+      storage: workspaceStorage(participantId, eventId, challenge.id),
       readLive: (path) => controllerRef.current?.getLiveContent(path),
       autosaveDelayMs,
     }),
     settingsStore: createSettingsStore(),
+    layoutStore: createLayoutStore(),
     controllerRef,
     commandsRef,
   }));
@@ -59,9 +63,13 @@ export function EditorProvider({ challenge, participantId, onRun, autosaveDelayM
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') flush();
     };
+    window.addEventListener('online', flush);
+    window.addEventListener('offline', flush);
     window.addEventListener('pagehide', flush);
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
+      window.removeEventListener('online', flush);
+      window.removeEventListener('offline', flush);
       window.removeEventListener('pagehide', flush);
       document.removeEventListener('visibilitychange', onVisibility);
       // Persist whatever is pending before the models disappear, then stop timers.

@@ -6,14 +6,16 @@ import { DEV_SEED_PARTICIPANTS, InMemoryParticipantRepository } from './modules/
 import { createTokenService } from './modules/auth/tokens';
 
 const SECRET = 'test-secret-test-secret-test-secret-1234';
-const env = { SESSION_SECRET: SECRET, SESSION_TTL_HOURS: 1, CORS_ORIGIN: 'http://localhost:5173', NODE_ENV: 'test' as const };
+const env = { SESSION_SECRET: SECRET, SESSION_TTL_HOURS: 1, CORS_ORIGIN: 'http://localhost:5173', NODE_ENV: 'test' as const,
+  ADMIN_USERNAME: 'organizer-test', ADMIN_PASSWORD: 'test-only-admin-password-1234' };
 const logger = createLogger('silent');
 
 const build = (health = {}) =>
   createApp({ env, logger, participants: new InMemoryParticipantRepository(DEV_SEED_PARTICIPANTS), health });
 
 async function tokenFor(app: ReturnType<typeof build>, registrationId: string): Promise<string> {
-  const res = await request(app).post('/api/v1/auth/login').send({ registrationId });
+  const res = registrationId === 'ADMIN-001' ? await request(app).post('/api/v1/auth/admin/login').send({ username: env.ADMIN_USERNAME, password: env.ADMIN_PASSWORD }) :
+    await request(app).post('/api/v1/auth/login').send({ registrationId });
   return (res.body as { data: { token: string } }).data.token;
 }
 
@@ -68,6 +70,46 @@ describe('conventions', () => {
 });
 
 describe('auth', () => {
+  it('automatically enrolls new participants, protects repeat entry and excludes private fields', async () => {
+    const app = build(), body = { displayName: 'New  Participant', registrationId: ' new-2026 ', entryKey: '12'.repeat(32) };
+    const entered = await request(app).post('/api/v1/auth/enter').send(body);
+    expect(entered.status).toBe(200); expect(entered.body.data.participant).toMatchObject({ displayName: 'New Participant', registrationId: 'NEW-2026', role: 'participant' });
+    expect(JSON.stringify(entered.body)).not.toContain('entryKey'); expect(JSON.stringify(entered.body)).not.toContain(body.entryKey);
+    const again = await request(app).post('/api/v1/auth/enter').send(body);
+    expect(again.body.data.participant.id).toBe(entered.body.data.participant.id);
+    expect((await request(app).post('/api/v1/auth/enter').send({ ...body, entryKey: '34'.repeat(32) })).status).toBe(409);
+    expect((await request(app).post('/api/v1/auth/login').send({ registrationId: 'NEW-2026' })).status).toBe(401);
+    expect((await request(app).post('/api/v1/auth/enter').send({ ...body, role: 'admin' })).status).toBe(400);
+    const me = await request(app).get('/api/v1/auth/me').auth(entered.body.data.token, { type: 'bearer' });
+    expect(me.status).toBe(200); expect(JSON.stringify(me.body)).not.toContain('entryKey');
+  });
+  it('never grants participant entry to administrators or inactive records', async () => {
+    const app = build();
+    for (const registrationId of ['ADMIN-001', 'VAI-1003']) expect((await request(app).post('/api/v1/auth/enter')
+      .send({ displayName: 'Someone Else', registrationId, entryKey: '12'.repeat(32) })).status).toBe(409);
+  });
+  it('accepts a 150-participant entry burst sharing an IP', async () => {
+    const app = build();
+    const responses = await Promise.all(Array.from({ length: 150 }, (_, i) => request(app).post('/api/v1/auth/enter')
+      .send({ displayName: 'Participant ' + i, registrationId: 'FRESH-' + i, entryKey: 'ab'.repeat(32) })));
+    expect(responses.every(response => response.status === 200)).toBe(true);
+  });
+  it('requires the separate administrator password and never admits an admin through participant login', async () => {
+    const app = build();
+    expect((await request(app).post('/api/v1/auth/login').send({ registrationId: 'ADMIN-001' })).status).toBe(401);
+    for (const body of [{ username: env.ADMIN_USERNAME, password: 'wrong' }, { username: 'wrong', password: env.ADMIN_PASSWORD }]) {
+      expect((await request(app).post('/api/v1/auth/admin/login').send(body)).status).toBe(401);
+    }
+    const response = await request(app).post('/api/v1/auth/admin/login').send({ username: env.ADMIN_USERNAME, password: env.ADMIN_PASSWORD });
+    expect(response.status).toBe(200); expect(response.body.data.participant.role).toBe('admin');
+    expect(JSON.stringify(response.body)).not.toContain(env.ADMIN_PASSWORD);
+    const result = await request(app).get('/api/v1/admin').auth(response.body.data.token, { type: 'bearer' });
+    expect(result.status).toBe(200);
+  });
+  it('keeps administrator login closed when a private password is not configured', async () => {
+    const app = createApp({ env: { ...env, ADMIN_PASSWORD: undefined }, logger, participants: new InMemoryParticipantRepository(DEV_SEED_PARTICIPANTS) });
+    expect((await request(app).post('/api/v1/auth/admin/login').send({ username: 'admin', password: 'anything' })).status).toBe(503);
+  });
   it('logs in an active participant and normalises the id', async () => {
     const res = await request(build()).post('/api/v1/auth/login').send({ registrationId: ' vai-1001 ' });
     expect(res.status).toBe(200);
@@ -117,12 +159,12 @@ describe('auth', () => {
     expect((await request(build()).get('/api/v1/auth/me').set('authorization', `Bearer ${none}`)).status).toBe(401);
   });
   it('a participant whose account was deactivated after login loses access', async () => {
-    const repo = new InMemoryParticipantRepository([{ ...DEV_SEED_PARTICIPANTS[0]!, isActive: true }]);
+    const record = { ...DEV_SEED_PARTICIPANTS[0]!, isActive: true };
+    const repo = new InMemoryParticipantRepository([record]);
     const app = createApp({ env, logger, participants: repo });
     const token = await tokenFor(app, 'VAI-1001');
-    const deactivated = new InMemoryParticipantRepository([{ ...DEV_SEED_PARTICIPANTS[0]!, isActive: false }]);
-    const app2 = createApp({ env, logger, participants: deactivated });
-    expect((await request(app2).get('/api/v1/auth/me').set('authorization', `Bearer ${token}`)).status).toBe(401);
+    (await repo.findById(record.id))!.isActive = false;
+    expect((await request(app).get('/api/v1/challenges').set('authorization', `Bearer ${token}`)).status).toBe(401);
   });
 });
 
@@ -131,13 +173,13 @@ describe('contract-only modules', () => {
   beforeEach(() => {
     app = build();
   });
-  it.each(['challenges', 'workspaces', 'ai', 'executions', 'submissions', 'scores', 'leaderboard'])('/%s requires auth then answers 501', async (path) => {
+  it.each(['ai/usage'])('/%s requires auth then reports unavailable without a configured service', async (path) => {
     expect((await request(app).get(`/api/v1/${path}`)).status).toBe(401);
     const token = await tokenFor(app, 'VAI-1002');
     const res = await request(app).get(`/api/v1/${path}`).set('authorization', `Bearer ${token}`);
-    expect(res.status).toBe(501);
-    expect(res.body.error.code).toBe('NOT_IMPLEMENTED');
-    expect(res.body.error.message).toMatch(/agent-tasks/);
+    expect(res.status).toBe(503);
+    expect(res.body.error.code).toBe('SERVICE_UNAVAILABLE');
+    expect(res.body.error.message).toMatch(/not connected/);
   });
   it('admin routes are forbidden to participants', async () => {
     const token = await tokenFor(app, 'VAI-1001');
@@ -145,6 +187,6 @@ describe('contract-only modules', () => {
       expect((await request(app).get(`/api/v1/${path}`).set('authorization', `Bearer ${token}`)).status).toBe(403);
     }
     const admin = await tokenFor(app, 'ADMIN-001');
-    expect((await request(app).get('/api/v1/admin').set('authorization', `Bearer ${admin}`)).status).toBe(501);
+    expect((await request(app).get('/api/v1/admin').set('authorization', `Bearer ${admin}`)).status).toBe(200);
   });
 });

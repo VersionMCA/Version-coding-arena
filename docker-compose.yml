@@ -7,7 +7,8 @@ services:
       POSTGRES_USER: arena
       POSTGRES_PASSWORD: arena
       POSTGRES_DB: arena
-    ports: ["5432:5432"]
+    # Keep the container from colliding with an already-running local PostgreSQL service.
+    ports: ["127.0.0.1:5433:5432"]
     volumes: [pgdata:/var/lib/postgresql/data]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U arena"]
@@ -17,8 +18,9 @@ services:
 
   redis:
     image: redis:7-alpine
-    command: ["redis-server", "--appendonly", "no", "--maxmemory", "256mb", "--maxmemory-policy", "noeviction"]
-    ports: ["6379:6379"]
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "noeviction"]
+    ports: ["127.0.0.1:6379:6379"]
+    volumes: [redisdata:/data]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -57,3 +59,4 @@ services:
 
 volumes:
   pgdata:
+  redisdata:

@@ -52,12 +52,18 @@ export function EditorOutput({ state }: { state: OutputState }) {
       <div className="min-h-0 flex-1 overflow-auto p-3 font-mono text-xs" aria-live="polite">
         {state.status === 'idle' && (
           <p className="font-sans text-sm text-dim">
-            Run the sample tests to see compiler output and results here. Shortcut: <span className="kbd">Ctrl</span>{' '}
-            <span className="kbd">Enter</span>
+            No sample results yet.
           </p>
         )}
         {state.status === 'running' && <p className="font-sans text-sm text-dim">Running…</p>}
         {state.status === 'error' && <p className="font-sans text-sm text-bad">{state.message}</p>}
+        {result && result.status !== 'completed' && (
+          <div role="alert" className="mb-2 text-bad">
+            <p>{result.status === 'unavailable' ? 'Execution was interrupted. Run the samples again.' : result.status === 'compile_error' ? 'Compilation failed.' :
+              result.status === 'timeout' ? 'Execution time limit exceeded.' : 'The program could not finish successfully.'}</p>
+            {result.compileOutput && <pre className="mt-2 whitespace-pre-wrap">{result.compileOutput}</pre>}
+          </div>
+        )}
         {result && tab === 'tests' && <TestList tests={result.tests} mode={result.mode} />}
         {result && tab === 'compile' && (
           <pre className="whitespace-pre-wrap text-dim">{result.compileOutput || 'No compiler output.'}</pre>

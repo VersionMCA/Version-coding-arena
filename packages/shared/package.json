@@ -5,6 +5,11 @@
   "description": "Shared TypeScript contracts (types, zod request schemas, queue payloads).",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
+    "./admin": { "types": "./dist/admin.d.ts", "default": "./dist/admin.js" }
+  },
+  "typesVersions": { "*": { "admin": ["dist/admin.d.ts"] } },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",

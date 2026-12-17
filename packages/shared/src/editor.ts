@@ -1,6 +1,8 @@
 import type { Language } from './common';
 
 export interface EditorFile {
+  /** Stable across renames. Older browser-only snapshots can omit it. */
+  fileId?: string;
   path: string;
   language: Language;
   content: string;

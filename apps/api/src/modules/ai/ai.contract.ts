@@ -1,16 +1,15 @@
-import type { AIRequest, AIResponse, AIUsage } from '@arena/shared';
-
-/** Provider-neutral boundary. Provider SDKs live in workers/ai-worker adapters, never in core domain code. */
+import type { AIMode, AIReference } from '@arena/shared';
+export interface MentorInput {
+  mode: AIMode; system: string; context: string; prompt: string;
+  history: Array<{ role: 'user' | 'assistant'; content: string }>;
+}
+export interface ProviderUsage { inputTokens: number; outputTokens: number; thinkingTokens: number; known: boolean }
+export class ProviderFailure extends Error {
+  constructor(public readonly kind: 'credentials' | 'quota' | 'unavailable', public readonly status = 0,
+    public readonly reason: 'upstream' | 'timeout' | 'input_limit' | 'empty' | 'tool' = 'upstream') { super(kind); }
+}
 export interface AIProvider {
   readonly name: string;
-  complete(input: { system: string; prompt: string; files: AIRequest['context']; wantsPatch: boolean }): Promise<{
-    message: string;
-    patches: AIResponse['patches'];
-  }>;
-}
-
-/** API-side facade: validates budget, enqueues work, returns the result or a job handle. */
-export interface AIGateway {
-  ask(participantId: string, request: AIRequest): Promise<AIResponse>;
-  usage(participantId: string): Promise<AIUsage>;
+  readonly model: string;
+  generate(input: MentorInput, signal: AbortSignal, account: (usage: ProviderUsage) => void): Promise<{ message: string; references: AIReference[] }>;
 }

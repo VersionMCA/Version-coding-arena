@@ -5,8 +5,9 @@ Update your own row when you start and finish. Status values: `not started` · `
 ## Agents
 | Agent | Task document | Responsibility | Status | Depends on | Handoff |
 |---|---|---|---|---|---|
+| ARENA-001 (audit) | user-assigned; no task file existed | Repository audit and foundation stabilization | **done (verified)** | FOUNDATION | `docs/handoffs/2026-12-10-arena-001-foundation-audit.md` |
 | FOUNDATION (this build) | — | Monorepo, docs, contracts, web app + editor, API skeleton | **done (verified)** except items under "Unverified" | — | `docs/handoffs/2026-12-09-foundation.md` |
-| AGENT_DATABASE | `agent-tasks/AGENT_DATABASE.md` | Validate/migrate/seed Prisma schema | not started | Postgres + engine download | — |
+| AGENT_DATABASE | `agent-tasks/AGENT_DATABASE.md` | Validate/migrate/seed Prisma schema | **in progress** | Dedicated local Postgres URLs | `docs/handoffs/2026-12-10-agent-database.md` |
 | AGENT_BACKEND | `agent-tasks/AGENT_BACKEND.md` | Challenges, event, workspaces, scores, leaderboard APIs | not started | DATABASE | — |
 | AGENT_JUDGE | `agent-tasks/AGENT_JUDGE.md` | Sandbox execution, submissions, scoring | not started | DATABASE, decisions D1, D3 | — |
 | AGENT_AI | `agent-tasks/AGENT_AI.md` | AI gateway, worker, provider | not started | DATABASE, decision D2 | — |
@@ -22,7 +23,7 @@ Recommended first agents: **DATABASE** (unblocks everything), then **FRONTEND** 
 |---|---|---|
 | Shared contracts | done | 4 schema tests; consumed by web and API |
 | Web: login/dashboard/workspace/results/leaderboard/admin shell | done on mocks | 53 unit + 10 e2e tests |
-| Web: Monaco multi-file editor, autosave, restore, reset | done | e2e (real Chromium) |
+| Web: Monaco multi-file editor, autosave, restore, reset | done | 10 Playwright e2e passed against installed Chrome via `PW_CHROMIUM_PATH` |
 | Web: HTTP adapters | not started | — |
 | API: health, auth, validation, errors, rate limit | done | 29 supertest + 2 HTTP integration |
 | API: challenges, workspaces, scores, leaderboard | contract + 501 | — |
@@ -32,13 +33,12 @@ Recommended first agents: **DATABASE** (unblocks everything), then **FRONTEND** 
 | Socket.IO | not started | — |
 
 ## Integration status
-Web ↔ API: **not connected** (web uses mock adapters; API auth is ready). API ↔ Postgres/Redis: **never run**. Compose/Docker/Nginx: **never run**.
+Web ↔ API: **not connected** (web uses mock adapters; API auth is ready). Prisma schema validation/client generation and initial migration generation pass locally; live PostgreSQL migration, seed and persistence checks are pending dedicated local URLs. Redis is unavailable. Compose/Docker/Nginx: **not run** (Docker CLI unavailable).
 
 ## Unverified items (first thing to check)
-1. `prisma validate/generate` (engine download blocked in build env).
-2. BullMQ adapter against Redis (`infra/jobQueue.ts`).
-3. `docker compose` services, both Dockerfiles, `nginx.conf`.
-4. `PrismaParticipantRepository` against Postgres.
+1. Apply the initial migration, run the additive seed twice, and verify database constraints, persistence and hot-query plans against dedicated local databases.
+2. BullMQ adapter against Redis (`infra/jobQueue.ts`); queue admission limit also needs a concurrency-safe check.
+3. `docker compose` services, both Dockerfiles, `nginx.conf` (blocked in this environment: Docker CLI unavailable).
 
 ## Decisions needed (human)
 | ID | Question | Why it matters |

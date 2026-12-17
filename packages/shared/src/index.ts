@@ -8,3 +8,6 @@ export * from './submission';
 export * from './scoring';
 export * from './schemas';
 export * from './queues';
+export * from './paths';
+export * from './workspace';
+export * from './sampleExecution';

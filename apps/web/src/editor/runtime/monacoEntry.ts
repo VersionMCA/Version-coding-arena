@@ -8,6 +8,9 @@ import 'monaco-editor/esm/vs/editor/editor.all.js';
 import 'monaco-editor/esm/vs/basic-languages/cpp/cpp.contribution';
 import 'monaco-editor/esm/vs/basic-languages/python/python.contribution';
 import 'monaco-editor/esm/vs/basic-languages/markdown/markdown.contribution';
+// Language services provide IntelliSense; basic contributions register syntax tokenizers.
+import 'monaco-editor/esm/vs/basic-languages/javascript/javascript.contribution';
+import 'monaco-editor/esm/vs/basic-languages/typescript/typescript.contribution';
 import 'monaco-editor/esm/vs/language/typescript/monaco.contribution';
 import 'monaco-editor/esm/vs/language/json/monaco.contribution';
 import EditorWorker from 'monaco-editor/esm/vs/editor/editor.worker?worker';
@@ -40,19 +43,31 @@ ts.javascriptDefaults.setDiagnosticsOptions({ noSemanticValidation: false, noSyn
 monaco.editor.defineTheme('arena-dark', {
   base: 'vs-dark',
   inherit: true,
-  rules: [],
+  rules: [
+    { token: 'comment', foreground: '96969F' },
+    { token: 'keyword', foreground: 'FF79C6' },
+    { token: 'string', foreground: 'FF9B85' },
+    { token: 'number', foreground: 'F2CC60' },
+    { token: 'type', foreground: '67D5EB' },
+  ],
   colors: {
-    'editor.background': '#111419',
-    'editor.foreground': '#dadfe8',
-    'editorLineNumber.foreground': '#4c5565',
-    'editorLineNumber.activeForeground': '#8c96a6',
-    'editor.lineHighlightBackground': '#171b23',
-    'editor.selectionBackground': '#7aa2f74d',
-    'editorCursor.foreground': '#7aa2f7',
-    'editorIndentGuide.background1': '#232936',
-    'editorGutter.background': '#111419',
-    'editorWidget.background': '#171b23',
-    'scrollbarSlider.background': '#2d344180',
+    'editor.background': '#1E1E1E',
+    'editor.foreground': '#F5F5F7',
+    'editorLineNumber.foreground': '#9B9BA5',
+    'editorLineNumber.activeForeground': '#F5F5F7',
+    'editor.lineHighlightBackground': '#272729',
+    'editor.selectionBackground': '#0070E066',
+    'editor.inactiveSelectionBackground': '#0070E033',
+    'editorCursor.foreground': '#4D9FFF',
+    'editorIndentGuide.background1': '#303033',
+    'editorIndentGuide.activeBackground1': '#606066',
+    'editorGutter.background': '#1E1E1E',
+    'editorWidget.background': '#252526',
+    'editorWidget.border': '#424246',
+    'editorSuggestWidget.background': '#252526',
+    'editorSuggestWidget.border': '#424246',
+    'editorSuggestWidget.selectedBackground': '#3C3C3F',
+    'scrollbarSlider.background': '#60606680',
   },
 });
 

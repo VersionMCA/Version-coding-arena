@@ -1,20 +1,11 @@
-import type { AIRequest, AIResponse, AIUsage } from '@arena/shared';
+import type { AIConversationQuery } from '@arena/shared';
 import { ServiceError, type AIService } from '../../services/types';
-import { MOCK_AI_BUDGET } from './mockEventService';
-
-/**
- * The AI backend does not exist yet (see docs/AI_ARCHITECTURE.md). This adapter deliberately does NOT
- * fabricate answers: it reports the service as unavailable so the UI shows its real error state.
- */
+/** Explicit unavailable adapter for isolated tests; never fabricates mentoring or token usage. */
 export class MockAIService implements AIService {
-  async ask(_request: AIRequest): Promise<AIResponse> {
-    throw new ServiceError(
-      'SERVICE_UNAVAILABLE',
-      'The AI service is not connected in this build. No request was sent and no budget was used.',
-    );
-  }
-
-  async getUsage(): Promise<AIUsage> {
-    return { used: 0, budget: MOCK_AI_BUDGET, remaining: MOCK_AI_BUDGET };
-  }
+  async ask(): ReturnType<AIService['ask']> { throw new ServiceError('SERVICE_UNAVAILABLE', 'AI service is not connected.'); }
+  async getUsage() { return { used: 0, budget: 15, remaining: 15, enabled: false, reason: 'AI service is not connected.' }; }
+  async conversation(_query: AIConversationQuery) { return { messages: [], usage: await this.getUsage() }; }
+  async clear(query: AIConversationQuery) { return this.conversation(query); }
+  async follow(): ReturnType<AIService['follow']> { throw new ServiceError('SERVICE_UNAVAILABLE', 'AI service is not connected.'); }
+  async cancel(): ReturnType<AIService['cancel']> { throw new ServiceError('SERVICE_UNAVAILABLE', 'AI service is not connected.'); }
 }
